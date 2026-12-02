@@ -1,4 +1,7 @@
-use super::{Case, ExcludeEntry, ForbiddenPattern, Settings, Word, forbidden_words, words};
+use super::{
+    BannedFile, Case, ExcludeEntry, ForbiddenPattern, Settings, Word, banned_files,
+    forbidden_words, words,
+};
 use rstest::rstest;
 use std::fs;
 use std::path::Path;
@@ -6,7 +9,7 @@ use std::path::Path;
 #[test]
 fn parses_every_required_key() {
     let config = Settings::parse(
-        "forbidden-words = [\"NOTES.md\", \"it is worth noting\"]\nforbidden-words-insensitive = [\"behaviour\"]\nsubscriber-crates = [\"tracing-subscriber\"]\n",
+        "forbidden-words = [\"NOTES.md\", \"it is worth noting\"]\nforbidden-words-insensitive = [\"behaviour\"]\nbanned-files = [\"rust-toolchain\"]\nsubscriber-crates = [\"tracing-subscriber\"]\n",
     )
     .unwrap()
     .config;
@@ -14,16 +17,18 @@ fn parses_every_required_key() {
         config.forbidden_words,
         forbidden_words(&["NOTES.md", "it is worth noting"], &["behaviour"])
     );
+    assert_eq!(config.banned_files, banned_files(&["rust-toolchain"]));
     assert_eq!(config.subscriber_crates, words(&["tracing-subscriber"]));
 }
 
 #[test]
 fn accepts_empty_lists() {
     let settings = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n",
     )
     .unwrap();
     assert_eq!(settings.config.forbidden_words, Vec::new());
+    assert_eq!(settings.config.banned_files, Vec::new());
     assert_eq!(settings.config.subscriber_crates, Vec::new());
     assert_eq!(settings.exclude, Vec::new());
 }
@@ -31,7 +36,7 @@ fn accepts_empty_lists() {
 #[test]
 fn parses_forbidden_patterns() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\", \">>>\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\", \">>>\"]\n",
     )
     .unwrap()
     .config;
@@ -46,7 +51,7 @@ fn parses_forbidden_patterns() {
 #[test]
 fn forbidden_patterns_are_optional() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n",
     )
     .unwrap()
     .config;
@@ -60,7 +65,7 @@ fn forbidden_patterns_are_optional() {
 #[case::matches_the_empty_string("a*", "`forbidden-patterns` entry `a*` matches the empty string")]
 fn rejects_patterns_that_cannot_match_a_span(#[case] pattern: &str, #[case] expected: &str) {
     let error = Settings::parse(&format!(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\nforbidden-patterns = [\"{pattern}\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nforbidden-patterns = [\"{pattern}\"]\n",
     ))
     .unwrap_err()
     .to_string();
@@ -73,11 +78,30 @@ fn rejects_patterns_that_cannot_match_a_span(#[case] pattern: &str, #[case] expe
 #[test]
 fn parses_exclude() {
     let settings = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\nexclude = [\"src/generated\", \"build.rs\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nexclude = [\"src/generated\", \"build.rs\"]\n",
     )
     .unwrap();
     let entries: Vec<&str> = settings.exclude.iter().map(ExcludeEntry::as_str).collect();
     assert_eq!(entries, ["src/generated", "build.rs"]);
+}
+
+/// An entry is one plain file name, no directory, no `..`, checked when the file parses.
+#[rstest]
+#[case::plain("rust-toolchain.toml", Ok("rust-toolchain.toml"))]
+#[case::empty("", Err(BAD_ENTRY))]
+#[case::padded(" x", Err(BAD_ENTRY))]
+#[case::directory("a/b", Err("`banned-files` entry `a/b` is not a plain file name"))]
+#[case::dot(".", Err("`banned-files` entry `.` is not a plain file name"))]
+#[case::parent("..", Err("`banned-files` entry `..` is not a plain file name"))]
+fn banned_files_are_plain_names(#[case] entry: &str, #[case] expected: Result<&str, &str>) {
+    let parsed = BannedFile::try_from(entry.to_owned());
+    assert_eq!(
+        parsed
+            .as_ref()
+            .map(BannedFile::as_str)
+            .map_err(String::as_str),
+        expected
+    );
 }
 
 /// An entry is a relative path that stays at or below the root, checked when the file parses.
@@ -128,11 +152,15 @@ const BAD_ENTRY: &str = "entries must be non-empty, without surrounding whitespa
 
 #[rstest]
 #[case::unknown_key(
-    "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\nseverity = \"warn\"\n",
-    "TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `subscriber-crates`, `exclude`\n"
+    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nseverity = \"warn\"\n",
+    "TOML parse error at line 5, column 1\n  |\n5 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `subscriber-crates`, `exclude`\n"
+)]
+#[case::missing_banned_files(
+    "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\n",
+    "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `banned-files`\n"
 )]
 #[case::missing_subscriber_crates(
-    "forbidden-words = []\nforbidden-words-insensitive = []\n",
+    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\n",
     "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `subscriber-crates`\n"
 )]
 #[case::missing_forbidden_words_insensitive(

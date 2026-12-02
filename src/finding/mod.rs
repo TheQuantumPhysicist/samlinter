@@ -24,6 +24,7 @@ use std::str::FromStr;
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum Rule {
+    BannedFile,
     BinaryReadme,
     DiscardedResult,
     DirectRng,
@@ -88,7 +89,8 @@ impl Rule {
             Self::MemberVersion => Exemptability::Manifest(ManifestExemptable::MemberVersion),
             Self::PatchVersion => Exemptability::Manifest(ManifestExemptable::PatchVersion),
             Self::FeatureFlags => Exemptability::Manifest(ManifestExemptable::FeatureFlags),
-            Self::BinaryReadme
+            Self::BannedFile
+            | Self::BinaryReadme
             | Self::DiscardedResult
             | Self::MalformedExemption
             | Self::PanicStrategy

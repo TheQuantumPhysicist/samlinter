@@ -52,6 +52,11 @@ forbidden-words-insensitive = [
 # - `-` and `_` in a name match each other, as on crates.io.
 subscriber-crates = ["tracing-subscriber"]
 
+# - File names that must not exist in the project (rule `banned_file`): the workspace root
+#   or any package directory holding one is a finding.
+# - Plain file names only; a directory as an entry is a config error.
+banned-files = ["rust-toolchain", "rust-toolchain.toml"]
+
 # - Optional: files and directories every rule is silenced for. For generated code only,
 #   never to silence a finding in code people write.
 # - Paths relative to the workspace root, written with `/`; a directory covers everything

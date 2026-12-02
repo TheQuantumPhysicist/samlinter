@@ -16,8 +16,7 @@ use std::path::{Path, PathBuf};
 
 const ROOT: &str = "/ws";
 
-const CONFIG: &str =
-    "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\n";
+const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n";
 
 /// - Loads a workspace at `/ws` holding `files` plus a root `Cargo.toml` and `samlinter.toml`;
 ///   an entry in `files` replaces either.
@@ -659,15 +658,15 @@ fn nested_cfg_attr_paths_follow_each_existing_directory_once(#[case] path: &str)
 )]
 #[case::absolute_exclude(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"/ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 4, column 11\n  |\n4 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
 )]
 #[case::exclude_above_the_root(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"..\""))],
-    "invalid samlinter.toml: TOML parse error at line 4, column 11\n  |\n4 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
 )]
 #[case::exclude_climbing_out_and_back(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"p/../../ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 4, column 11\n  |\n4 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
 )]
 // The disk checks of an entry live in `exclude`; this pins that the load names the config.
 #[case::exclude_naming_nothing(
@@ -1294,6 +1293,69 @@ fn excluding_the_root_keeps_files_outside_it() {
             "/elsewhere/src/lib.rs:1:1: restricted_visibility: `pub(crate)` bypasses the module hierarchy",
         ]
     );
+}
+
+/// `samlinter.toml` with `banned-files = [names]` and, when given, one `exclude` entry.
+fn banning(names: &str, exclude: Option<&str>) -> Content {
+    let excluded = exclude.map_or_else(String::new, |entry| format!("exclude = [{entry}]\n"));
+    Content::Text(
+        format!(
+            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nsubscriber-crates = []\n{excluded}"
+        )
+        .leak(),
+    )
+}
+
+/// - A banned name (`banned-files`) occupying a file in the workspace root or a package
+///   directory is a finding at the file.
+/// - A directory of the name is not the banned file, a name below any other directory of
+///   the workspace is not looked up (there is no directory walk), and an excluded name is
+///   silenced like every rule.
+#[rstest]
+#[case::root_and_member(
+    banning("\"rust-toolchain\", \"rust-toolchain.toml\"", None),
+    &[
+        ("rust-toolchain", Content::Text("1.85.0\n")),
+        ("p/rust-toolchain.toml", Content::Text("")),
+    ],
+    &[
+        "p/rust-toolchain.toml: banned_file: `banned-files` in samlinter.toml bans this file; delete it",
+        "rust-toolchain: banned_file: `banned-files` in samlinter.toml bans this file; delete it",
+    ]
+)]
+#[case::a_directory_is_not_the_file(
+    banning("\"rust-toolchain\"", None),
+    &[("p/rust-toolchain", Content::Directory)],
+    &[]
+)]
+#[case::outside_the_root_and_package_directories(
+    banning("\"rust-toolchain\"", None),
+    &[("vendor/rust-toolchain", Content::Text(""))],
+    &[]
+)]
+#[case::excluded(
+    banning("\"rust-toolchain\"", Some("\"rust-toolchain\"")),
+    &[("rust-toolchain", Content::Text(""))],
+    &[]
+)]
+fn banned_file_findings(
+    #[case] config: Content,
+    #[case] files: &[(&str, Content)],
+    #[case] expected: &[&str],
+) {
+    let mut entries: Vec<(&str, Content)> = vec![
+        ("samlinter.toml", config),
+        ("p/Cargo.toml", Content::Text("")),
+    ];
+    entries.extend_from_slice(files);
+    let workspace = load(&entries, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::BannedFile)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, expected);
 }
 
 /// - The README a binary needs sits beside its manifest, and the finding names that path.

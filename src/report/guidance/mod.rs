@@ -45,6 +45,7 @@ impl Guidance {
     /// Exhaustive on purpose: a new rule does not compile until it explains itself.
     pub const fn of(rule: Rule) -> Self {
         let text = match rule {
+            Rule::BannedFile => BANNED_FILE,
             Rule::BinaryReadme => BINARY_README,
             Rule::DiscardedResult => DISCARDED_RESULT,
             Rule::DirectRng => DIRECT_RNG,
@@ -100,6 +101,19 @@ impl fmt::Display for Guidance {
         })
     }
 }
+
+const BANNED_FILE: Text = Text {
+    why: &[
+        "A file this name only ever appears by accident or written by a tool, and it changes what the project is: a rust-toolchain file, for example, pins the compiler for every build run at or below the directory it sits in.",
+        "The project bans the name in `banned-files` in samlinter.toml, so no working copy can carry it.",
+    ],
+    fix: &[
+        "Delete the file. If the project needs what it did, record that where the project keeps its decisions, not in a file inside the workspace.",
+    ],
+    bad_fixes: &[
+        "Do not rename the file or move it to a directory without a package manifest to keep it.",
+    ],
+};
 
 const BINARY_README: Text = Text {
     why: &[

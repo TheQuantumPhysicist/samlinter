@@ -1,3 +1,4 @@
 forbidden-words = []
+banned-files = []
 forbidden-words-insensitive = []
 subscriber-crates = []

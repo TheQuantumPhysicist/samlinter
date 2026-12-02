@@ -165,6 +165,7 @@ fn subscribers(configured: &str) -> Config {
     Config {
         forbidden_words: Vec::new(),
         forbidden_patterns: Vec::new(),
+        banned_files: Vec::new(),
         subscriber_crates: words(&[configured]),
     }
 }

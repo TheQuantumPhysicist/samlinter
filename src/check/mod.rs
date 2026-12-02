@@ -5,15 +5,13 @@ mod source;
 mod toml_comments;
 
 use crate::config::Config;
-use crate::finding::Finding;
+use crate::finding::{Finding, Rule, Span};
 use crate::workspace::{Package, Readme, Root, Workspace};
 use anyhow::Result;
 use manifest::Role;
 use source::Gate;
 use std::collections::BTreeSet;
 
-#[cfg(test)]
-use crate::finding::Span;
 #[cfg(test)]
 use crate::workspace::TextFile;
 #[cfg(test)]
@@ -44,6 +42,12 @@ pub fn run(workspace: &Workspace) -> Result<Vec<Finding>> {
     let findings: BTreeSet<Finding> = root
         .into_iter()
         .chain(members.into_iter().flatten())
+        .chain(workspace.banned_files.iter().map(|path| Finding {
+            path: path.clone(),
+            span: Span::File,
+            rule: Rule::BannedFile,
+            message: "`banned-files` in samlinter.toml bans this file; delete it".to_owned(),
+        }))
         .chain(toml_comments::check(
             &workspace.config,
             &config.forbidden_words,

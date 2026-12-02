@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 ///   install freely.
 /// - `lib`'s em-dash exemption on `install` covers the doc comment above it.
 const VIOLATIONS: &[&str] = &[
+    "rust-toolchain: banned_file: `banned-files` in samlinter.toml bans this file; delete it",
     "app/Cargo.toml: binary_readme: binary package has no README at app/README.md",
     "lib/src/lib.rs:10:5: discarded_result: `let _ =` discards a result without a stated reason",
     "README.md:1:11: em_dash: em-dash (U+2014)",
@@ -421,7 +422,7 @@ fn scratch_config(name: &str, logging: Logging) -> [(&'static str, String); 2] {
         (
             "samlinter.toml",
             format!(
-                "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = [{subscribers}]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = [{subscribers}]\n"
             ),
         ),
     ]
@@ -781,7 +782,7 @@ fn excluded_files_are_not_linted() {
         vec![
             (
                 "samlinter.toml",
-                "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
                     .to_owned(),
             ),
             ("src/lib.rs", "mod generated;\n".to_owned()),
@@ -843,7 +844,7 @@ fn invalid_config_is_an_error() {
     let output = samlinter("misconfigured").unwrap();
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "samlinter: invalid samlinter.toml: TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `subscriber-crates`, `exclude`\n\n"
+        "samlinter: invalid samlinter.toml: TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `subscriber-crates`, `exclude`\n\n"
     );
     assert_eq!(output.status.code(), Some(2));
 }

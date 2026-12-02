@@ -3,7 +3,7 @@ mod lookup;
 mod modules;
 mod ownership;
 
-use crate::config::{Config, Settings};
+use crate::config::{BannedFile, Config, Settings};
 use anyhow::{Context, Result, anyhow, bail};
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, TargetKind};
 pub use lookup::Excluded;
@@ -161,6 +161,11 @@ pub struct Workspace {
     pub settings: Config,
     /// The `exclude` entries of `config`, checked against the disk.
     pub excluded: Excluded,
+    /// - Every file a `banned-files` name occupies, in the workspace root or a package
+    ///   directory, as output shows them, sorted, each once.
+    /// - Looked up with no exclusion: `check` drops the finding the way it drops every
+    ///   rule's on a covered path.
+    pub banned_files: Vec<PathBuf>,
     /// The workspace root, absolute and lexically normalized.
     pub root_dir: PathBuf,
     /// The modules and cargo paths samlinter does not follow, sorted, each once.
@@ -417,12 +422,26 @@ fn assemble(
         .collect::<Result<BTreeMap<_, _>>>()?;
 
     let (root, members) = split_root(files, root_dir, packages)?;
+
+    // The root package's directory is the root; every member's manifest sits in its own.
+    let mut dirs = vec![root_dir.clone()];
+    dirs.extend(members.iter().map(|package| {
+        package
+            .manifest
+            .path
+            .parent()
+            .expect("the member manifest was read, so it has a parent directory, which load_package checks")
+            .to_path_buf()
+    }));
+    let banned_files = banned_files(files, root_dir, &settings.banned_files, &dirs)?;
+
     Ok(Workspace {
         root,
         members,
         config,
         settings,
         excluded,
+        banned_files,
         root_dir: root_dir.clone(),
         warnings: warnings.into_iter().collect(),
     })
@@ -987,6 +1006,28 @@ fn readme(files: &impl Files, root_dir: &Path, dir: &Path) -> Result<Readme> {
             read_looked(files, root_dir, &written, looked).map(Readme::Found)
         }
     }
+}
+
+/// - Every banned name (`banned-files` in samlinter.toml) that occupies a file in one of
+///   `dirs`, as output shows them, sorted, each once.
+/// - A directory with the name is not the banned file; a symlink, an unreadable path or an
+///   entry above the root is an error, like every lookup.
+fn banned_files(
+    files: &impl Files,
+    root_dir: &Path,
+    names: &[BannedFile],
+    dirs: &[PathBuf],
+) -> Result<Vec<PathBuf>> {
+    let mut found = BTreeSet::new();
+    for dir in dirs {
+        for name in names {
+            let written = dir.join(name.as_str());
+            if let Looked::File(file) = look(files, root_dir, &Excluded::default(), &written)? {
+                found.insert(relative(root_dir, file.path()));
+            }
+        }
+    }
+    Ok(found.into_iter().collect())
 }
 
 /// The file at `written`, which no `exclude` entry applies to.

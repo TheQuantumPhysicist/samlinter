@@ -88,6 +88,7 @@ fn exempted_with_an_expect_on_the_function() {
     let config = Config {
         forbidden_words: Vec::new(),
         forbidden_patterns: Vec::new(),
+        banned_files: Vec::new(),
         subscriber_crates: Vec::new(),
     };
     let file = super::super::super::text_file(

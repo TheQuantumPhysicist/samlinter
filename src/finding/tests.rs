@@ -92,6 +92,7 @@ fn exempted_in(rule: Rule) -> &'static str {
 }
 
 #[rstest]
+#[case::banned_file(Rule::BannedFile, "nowhere")]
 #[case::binary_readme(Rule::BinaryReadme, "nowhere")]
 #[case::discarded_result(Rule::DiscardedResult, "nowhere")]
 #[case::direct_rng(Rule::DirectRng, "rust")]

@@ -24,6 +24,9 @@ pub struct Config {
     ///   (`\b`), because a pattern exists exactly when the word boundary rule cannot
     ///   express the shape, such as `CORE-\d+`.
     pub forbidden_patterns: Vec<ForbiddenPattern>,
+    /// - File names that must not exist in the project (`banned_file`): the workspace root
+    ///   or any package directory holding one is a finding.
+    pub banned_files: Vec<BannedFile>,
     /// - Crates that install a log subscriber.
     /// - A package without a binary target that lists one as a regular dependency gets its
     ///   library code checked: each install call there (`.init()`, `set_global_default(..)`,
@@ -49,6 +52,7 @@ struct File {
     forbidden_words_insensitive: Vec<Word>,
     #[serde(default)]
     forbidden_patterns: Vec<Word>,
+    banned_files: Vec<BannedFile>,
     subscriber_crates: Vec<Word>,
     #[serde(default)]
     exclude: Vec<ExcludeEntry>,
@@ -60,6 +64,7 @@ impl Settings {
             forbidden_words,
             forbidden_words_insensitive,
             forbidden_patterns,
+            banned_files,
             subscriber_crates,
             exclude,
         } = toml_edit::de::from_str(text)?;
@@ -79,6 +84,7 @@ impl Settings {
                     )
                     .collect(),
                 forbidden_patterns,
+                banned_files,
                 subscriber_crates,
             },
             exclude,
@@ -240,12 +246,50 @@ impl TryFrom<String> for ExcludeEntry {
     }
 }
 
+/// - A `banned-files` entry: a `Word` that is one plain file name, no directory, no `..`.
+/// - Checked when the file parses, so the error quotes the key's line; the disk is checked
+///   later, by the workspace loader.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct BannedFile(Word);
+
+impl BannedFile {
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl TryFrom<String> for BannedFile {
+    type Error = String;
+
+    fn try_from(entry: String) -> Result<Self, Self::Error> {
+        let word = Word::try_from(entry).map_err(str::to_owned)?;
+        let text = word.as_str();
+        let mut components = Path::new(text).components();
+        match (components.next(), components.next()) {
+            (Some(Component::Normal(_)), None) => Ok(Self(word)),
+            _ => Err(format!(
+                "`banned-files` entry `{text}` is not a plain file name"
+            )),
+        }
+    }
+}
+
 /// `entries` as words; each must be valid.
 #[cfg(test)]
 pub fn words(entries: &[&str]) -> Vec<Word> {
     entries
         .iter()
         .map(|entry| Word::try_from((*entry).to_owned()).unwrap())
+        .collect()
+}
+
+/// `entries` as banned file names; each must be valid.
+#[cfg(test)]
+pub fn banned_files(entries: &[&str]) -> Vec<BannedFile> {
+    entries
+        .iter()
+        .map(|entry| BannedFile::try_from((*entry).to_owned()).unwrap())
         .collect()
 }
 

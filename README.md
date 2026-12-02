@@ -298,6 +298,7 @@ is required; unknown keys are an error.
 forbidden-words = ["NOTES.md", "it is worth noting"]
 forbidden-words-insensitive = ["organise", "learnt"]
 forbidden-patterns = ["CORE-\\d+", "NEU-\\d+"]
+banned-files = ["rust-toolchain", "rust-toolchain.toml"]
 subscriber-crates = ["tracing-subscriber"]
 exclude = ["src/generated", "build/bindings.rs"]
 ```
@@ -321,6 +322,9 @@ exclude = ["src/generated", "build/bindings.rs"]
   that lists one as a regular dependency gets its library code checked for install calls
   (`library_subscriber`); the dependency alone is no finding. As on crates.io, `-` and `_` in
   a name match each other.
+- `banned-files`: file names that must not exist in the project (`banned_file`): the
+  workspace root or any package directory holding one is a finding, at the file. Entries
+  are plain file names; a directory as an entry is a config error.
 - `exclude`: optional, default empty. Files and directories every rule is silenced for; it is
   for generated code, never for silencing a finding in code people write.
   - Each entry is a path relative to the workspace root, written with `/`, naming a file or
