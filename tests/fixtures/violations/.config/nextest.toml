@@ -1,0 +1,4 @@
+# A `slow-timeout` block as an agent writes it when a test runs long.
+[[profile.default.overrides]]
+filter = 'package(app) | package(lib)'
+slow-timeout = { period = "60s", terminate-after = 45 }

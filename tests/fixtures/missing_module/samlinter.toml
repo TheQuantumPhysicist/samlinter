@@ -1,4 +1,5 @@
 forbidden-words = []
 banned-files = []
+ban-nextest-slow-timeout = true
 forbidden-words-insensitive = []
 subscriber-crates = []

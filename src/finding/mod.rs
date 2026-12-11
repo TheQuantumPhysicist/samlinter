@@ -43,6 +43,7 @@ pub enum Rule {
     MatchesMacro,
     MemberVersion,
     ModuleShape,
+    NextestSlowTimeout,
     PanicStrategy,
     PatchVersion,
     PathAttr,
@@ -93,6 +94,7 @@ impl Rule {
             | Self::BinaryReadme
             | Self::DiscardedResult
             | Self::MalformedExemption
+            | Self::NextestSlowTimeout
             | Self::PanicStrategy
             | Self::SyntaxError
             | Self::UnfulfilledExemption

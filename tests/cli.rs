@@ -40,6 +40,7 @@ const VIOLATIONS: &[&str] = &[
     "lib/src/lib.rs:9:36: library_subscriber: library installs a log subscriber: `.init()`",
     "lib/src/lib.rs:1:1: malformed_exemption: rule `syntax_error` cannot be exempted",
     "app/Cargo.toml:8:1: member_version: `anyhow` declares its version here; move the version to the root `[workspace.dependencies]` and write `anyhow = { workspace = true }`",
+    ".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it",
     "Cargo.toml: panic_strategy: no `[profile.release]` with `panic = \"abort\"`",
     "Cargo.toml:11:10: panic_strategy: `[profile.dev]` does not set `panic = \"abort\"`",
     "app/src/main.rs:8:20: rest_pattern: `..` absorbs every field this pattern does not name",
@@ -422,7 +423,7 @@ fn scratch_config(name: &str, logging: Logging) -> [(&'static str, String); 2] {
         (
             "samlinter.toml",
             format!(
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = [{subscribers}]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = [{subscribers}]\n"
             ),
         ),
     ]
@@ -782,7 +783,7 @@ fn excluded_files_are_not_linted() {
         vec![
             (
                 "samlinter.toml",
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
                     .to_owned(),
             ),
             ("src/lib.rs", "mod generated;\n".to_owned()),
@@ -844,7 +845,7 @@ fn invalid_config_is_an_error() {
     let output = samlinter("misconfigured").unwrap();
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "samlinter: invalid samlinter.toml: TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `subscriber-crates`, `exclude`\n\n"
+        "samlinter: invalid samlinter.toml: TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `ban-nextest-slow-timeout`, `subscriber-crates`, `exclude`\n\n"
     );
     assert_eq!(output.status.code(), Some(2));
 }

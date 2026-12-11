@@ -46,6 +46,7 @@ fn config() -> Config {
         forbidden_words: Vec::new(),
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
+        ban_nextest_slow_timeout: false,
         subscriber_crates: words(&["tracing-subscriber"]),
     }
 }

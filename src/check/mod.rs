@@ -48,6 +48,12 @@ pub fn run(workspace: &Workspace) -> Result<Vec<Finding>> {
             rule: Rule::BannedFile,
             message: "`banned-files` in samlinter.toml bans this file; delete it".to_owned(),
         }))
+        .chain(workspace.nextest_slow_timeout.iter().map(|path| Finding {
+            path: path.clone(),
+            span: Span::File,
+            rule: Rule::NextestSlowTimeout,
+            message: "`slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it".to_owned(),
+        }))
         .chain(toml_comments::check(
             &workspace.config,
             &config.forbidden_words,

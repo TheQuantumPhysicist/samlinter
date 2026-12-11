@@ -20,6 +20,7 @@ fn findings_in(
         forbidden_words: forbidden_words(&["NOTES.md", "AGENTS.md", "GPT", PHRASE], &[]),
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
+        ban_nextest_slow_timeout: false,
         subscriber_crates: Vec::new(),
     };
     check(&file, edition, &config, installs, kind, testness)
@@ -44,7 +45,7 @@ fn findings(text: &str) -> Vec<String> {
 #[test]
 fn a_pattern_flags_its_match_in_a_comment() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
     )
     .unwrap()
     .config;
@@ -499,6 +500,7 @@ fn module_shape_shows_the_display_path_not_the_real_one() {
         forbidden_words: Vec::new(),
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
+        ban_nextest_slow_timeout: false,
         subscriber_crates: Vec::new(),
     };
     assert_eq!(

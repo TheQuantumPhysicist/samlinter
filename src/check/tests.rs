@@ -58,6 +58,7 @@ fn marked_workspace(edition: Edition, test: TestCode, source: &str) -> Workspace
         settings: config(),
         excluded: Excluded::default(),
         banned_files: Vec::new(),
+        nextest_slow_timeout: None,
         root_dir: PathBuf::from("/workspace"),
         warnings: Vec::new(),
         root: Root::Virtual {
@@ -85,6 +86,7 @@ fn config() -> Config {
         forbidden_words: forbidden_words(&["NOTES.md"], &[]),
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
+        ban_nextest_slow_timeout: false,
         subscriber_crates: Vec::new(),
     }
 }
@@ -316,11 +318,28 @@ fn root_package_readme_is_checked_for_prose() {
 fn banned_file_is_a_whole_file_finding() {
     let workspace = Workspace {
         banned_files: vec![PathBuf::from("rust-toolchain")],
+        nextest_slow_timeout: None,
         ..workspace(Edition::Edition2024, "")
     };
     assert_eq!(
         lines(&workspace),
         ["rust-toolchain: banned_file: `banned-files` in samlinter.toml bans this file; delete it"]
+    );
+}
+
+/// The loader found a `slow-timeout` key in `.config/nextest.toml`; `check` turns it into
+/// a whole-file finding at the file.
+#[test]
+fn nextest_slow_timeout_is_a_whole_file_finding() {
+    let workspace = Workspace {
+        nextest_slow_timeout: Some(PathBuf::from(".config/nextest.toml")),
+        ..workspace(Edition::Edition2024, "")
+    };
+    assert_eq!(
+        lines(&workspace),
+        [
+            ".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it"
+        ]
     );
 }
 

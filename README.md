@@ -325,6 +325,13 @@ exclude = ["src/generated", "build/bindings.rs"]
 - `banned-files`: file names that must not exist in the project (`banned_file`): the
   workspace root or any package directory holding one is a finding, at the file. Entries
   are plain file names; a directory as an entry is a config error.
+- `ban-nextest-slow-timeout`: whether the rule `nextest_slow_timeout` runs. When `true`, a
+  `slow-timeout` key at any depth of `.config/nextest.toml` at the workspace root, the only
+  place nextest reads its config, is a whole-file finding. The file absent, or present
+  without the key, is fine; an unreadable or unparsable one is an error, so a file
+  samlinter cannot inspect cannot be shown to carry none. The finding prints with the
+  reason: a slow test is something to investigate and fix or split, and raising the
+  timeout keeps it slow while every run pays for it.
 - `exclude`: optional, default empty. Files and directories every rule is silenced for; it is
   for generated code, never for silencing a finding in code people write.
   - Each entry is a path relative to the workspace root, written with `/`, naming a file or
@@ -356,8 +363,9 @@ Every exemption needs a reason, and is written in the kind of file its findings 
   `[workspace.metadata]` (a virtual root has no `[package]` table): `patch_version` and
   `feature_flags`.
 - Nowhere: `syntax_error`, `discarded_result`, `malformed_exemption`,
-  `unfulfilled_exemption` and the other Cargo.toml rules. Comment findings in `Cargo.toml`,
-  `samlinter.toml` and README files cannot be exempted either: no attribute can sit there.
+  `unfulfilled_exemption`, `nextest_slow_timeout` and the other Cargo.toml rules. Comment
+  findings in `Cargo.toml`, `samlinter.toml` and README files cannot be exempted either: no
+  attribute can sit there.
 
 An exemption naming a rule in the other kind of file, or a rule that accepts none, is a
 `malformed_exemption`.

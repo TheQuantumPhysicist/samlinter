@@ -9,7 +9,7 @@ use std::path::Path;
 #[test]
 fn parses_every_required_key() {
     let config = Settings::parse(
-        "forbidden-words = [\"NOTES.md\", \"it is worth noting\"]\nforbidden-words-insensitive = [\"behaviour\"]\nbanned-files = [\"rust-toolchain\"]\nsubscriber-crates = [\"tracing-subscriber\"]\n",
+        "forbidden-words = [\"NOTES.md\", \"it is worth noting\"]\nforbidden-words-insensitive = [\"behaviour\"]\nbanned-files = [\"rust-toolchain\"]\nban-nextest-slow-timeout = true\nsubscriber-crates = [\"tracing-subscriber\"]\n",
     )
     .unwrap()
     .config;
@@ -18,13 +18,14 @@ fn parses_every_required_key() {
         forbidden_words(&["NOTES.md", "it is worth noting"], &["behaviour"])
     );
     assert_eq!(config.banned_files, banned_files(&["rust-toolchain"]));
+    assert!(config.ban_nextest_slow_timeout);
     assert_eq!(config.subscriber_crates, words(&["tracing-subscriber"]));
 }
 
 #[test]
 fn accepts_empty_lists() {
     let settings = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     )
     .unwrap();
     assert_eq!(settings.config.forbidden_words, Vec::new());
@@ -34,9 +35,19 @@ fn accepts_empty_lists() {
 }
 
 #[test]
+fn parses_nextest_slow_timeout_off() {
+    let config = Settings::parse(
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nsubscriber-crates = []\n",
+    )
+    .unwrap()
+    .config;
+    assert!(!config.ban_nextest_slow_timeout);
+}
+
+#[test]
 fn parses_forbidden_patterns() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\", \">>>\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\", \">>>\"]\n",
     )
     .unwrap()
     .config;
@@ -51,7 +62,7 @@ fn parses_forbidden_patterns() {
 #[test]
 fn forbidden_patterns_are_optional() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     )
     .unwrap()
     .config;
@@ -65,7 +76,7 @@ fn forbidden_patterns_are_optional() {
 #[case::matches_the_empty_string("a*", "`forbidden-patterns` entry `a*` matches the empty string")]
 fn rejects_patterns_that_cannot_match_a_span(#[case] pattern: &str, #[case] expected: &str) {
     let error = Settings::parse(&format!(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nforbidden-patterns = [\"{pattern}\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nforbidden-patterns = [\"{pattern}\"]\n",
     ))
     .unwrap_err()
     .to_string();
@@ -78,7 +89,7 @@ fn rejects_patterns_that_cannot_match_a_span(#[case] pattern: &str, #[case] expe
 #[test]
 fn parses_exclude() {
     let settings = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nexclude = [\"src/generated\", \"build.rs\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nexclude = [\"src/generated\", \"build.rs\"]\n",
     )
     .unwrap();
     let entries: Vec<&str> = settings.exclude.iter().map(ExcludeEntry::as_str).collect();
@@ -152,27 +163,31 @@ const BAD_ENTRY: &str = "entries must be non-empty, without surrounding whitespa
 
 #[rstest]
 #[case::unknown_key(
-    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\nseverity = \"warn\"\n",
-    "TOML parse error at line 5, column 1\n  |\n5 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `subscriber-crates`, `exclude`\n"
+    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nseverity = \"warn\"\n",
+    "TOML parse error at line 6, column 1\n  |\n6 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `ban-nextest-slow-timeout`, `subscriber-crates`, `exclude`\n"
 )]
 #[case::missing_banned_files(
-    "forbidden-words = []\nforbidden-words-insensitive = []\nsubscriber-crates = []\n",
+    "forbidden-words = []\nforbidden-words-insensitive = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `banned-files`\n"
 )]
 #[case::missing_subscriber_crates(
-    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\n",
+    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\n",
     "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `subscriber-crates`\n"
 )]
+#[case::missing_nextest_slow_timeout(
+    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n",
+    "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `ban-nextest-slow-timeout`\n"
+)]
 #[case::missing_forbidden_words_insensitive(
-    "forbidden-words = []\nsubscriber-crates = []\n",
+    "forbidden-words = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words = []\n  | ^\nmissing field `forbidden-words-insensitive`\n"
 )]
 #[case::missing_forbidden_words(
-    "forbidden-words-insensitive = []\nsubscriber-crates = []\n",
+    "forbidden-words-insensitive = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 1\n  |\n1 | forbidden-words-insensitive = []\n  | ^\nmissing field `forbidden-words`\n"
 )]
 #[case::wrong_type(
-    "forbidden-words = \"AI\"\nsubscriber-crates = []\n",
+    "forbidden-words = \"AI\"\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 19\n  |\n1 | forbidden-words = \"AI\"\n  |                   ^^^^\ninvalid type: string \"AI\", expected a sequence\n"
 )]
 #[case::not_toml(
@@ -186,24 +201,24 @@ fn rejects_invalid_config(#[case] text: &str, #[case] expected: &str) {
 /// The error quotes the line of the key and states the problem.
 #[rstest]
 #[case::empty_word(
-    "forbidden-words = [\"\"]\nsubscriber-crates = []\n",
+    "forbidden-words = [\"\"]\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 19\n  |\n1 | forbidden-words = [\"\"]\n  |                   ^^^^\nentries must be non-empty, without surrounding whitespace\n"
 )]
 #[case::padded_word(
-    "forbidden-words = [\" AI\"]\nsubscriber-crates = []\n",
+    "forbidden-words = [\" AI\"]\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n",
     "TOML parse error at line 1, column 19\n  |\n1 | forbidden-words = [\" AI\"]\n  |                   ^^^^^^^\nentries must be non-empty, without surrounding whitespace\n"
 )]
 #[case::empty_subscriber(
-    "forbidden-words = []\nsubscriber-crates = [\"\"]\n",
-    "TOML parse error at line 2, column 21\n  |\n2 | subscriber-crates = [\"\"]\n  |                     ^^^^\nentries must be non-empty, without surrounding whitespace\n"
+    "forbidden-words = []\nban-nextest-slow-timeout = true\nsubscriber-crates = [\"\"]\n",
+    "TOML parse error at line 3, column 21\n  |\n3 | subscriber-crates = [\"\"]\n  |                     ^^^^\nentries must be non-empty, without surrounding whitespace\n"
 )]
 #[case::empty_exclude(
-    "forbidden-words = []\nsubscriber-crates = []\nexclude = [\"\"]\n",
-    "TOML parse error at line 3, column 11\n  |\n3 | exclude = [\"\"]\n  |           ^^^^\nentries must be non-empty, without surrounding whitespace\n"
+    "forbidden-words = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nexclude = [\"\"]\n",
+    "TOML parse error at line 4, column 11\n  |\n4 | exclude = [\"\"]\n  |           ^^^^\nentries must be non-empty, without surrounding whitespace\n"
 )]
 #[case::padded_subscriber(
-    "forbidden-words = []\nsubscriber-crates = [\"tracing-subscriber \"]\n",
-    "TOML parse error at line 2, column 21\n  |\n2 | subscriber-crates = [\"tracing-subscriber \"]\n  |                     ^^^^^^^^^^^^^^^^^^^^^^^\nentries must be non-empty, without surrounding whitespace\n"
+    "forbidden-words = []\nban-nextest-slow-timeout = true\nsubscriber-crates = [\"tracing-subscriber \"]\n",
+    "TOML parse error at line 3, column 21\n  |\n3 | subscriber-crates = [\"tracing-subscriber \"]\n  |                     ^^^^^^^^^^^^^^^^^^^^^^^\nentries must be non-empty, without surrounding whitespace\n"
 )]
 fn rejects_empty_or_padded_entries(#[case] text: &str, #[case] expected: &str) {
     assert_eq!(Settings::parse(text).unwrap_err().to_string(), expected);

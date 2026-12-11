@@ -27,6 +27,9 @@ pub struct Config {
     /// - File names that must not exist in the project (`banned_file`): the workspace root
     ///   or any package directory holding one is a finding.
     pub banned_files: Vec<BannedFile>,
+    /// Whether the `nextest_slow_timeout` rule runs: a `slow-timeout` key in
+    /// `.config/nextest.toml` at the workspace root is a finding.
+    pub ban_nextest_slow_timeout: bool,
     /// - Crates that install a log subscriber.
     /// - A package without a binary target that lists one as a regular dependency gets its
     ///   library code checked: each install call there (`.init()`, `set_global_default(..)`,
@@ -53,6 +56,7 @@ struct File {
     #[serde(default)]
     forbidden_patterns: Vec<Word>,
     banned_files: Vec<BannedFile>,
+    ban_nextest_slow_timeout: bool,
     subscriber_crates: Vec<Word>,
     #[serde(default)]
     exclude: Vec<ExcludeEntry>,
@@ -65,6 +69,7 @@ impl Settings {
             forbidden_words_insensitive,
             forbidden_patterns,
             banned_files,
+            ban_nextest_slow_timeout,
             subscriber_crates,
             exclude,
         } = toml_edit::de::from_str(text)?;
@@ -85,6 +90,7 @@ impl Settings {
                     .collect(),
                 forbidden_patterns,
                 banned_files,
+                ban_nextest_slow_timeout,
                 subscriber_crates,
             },
             exclude,

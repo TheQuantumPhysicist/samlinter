@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 const ROOT: &str = "/ws";
 
-const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nsubscriber-crates = []\n";
+const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n";
 
 /// - Loads a workspace at `/ws` holding `files` plus a root `Cargo.toml` and `samlinter.toml`;
 ///   an entry in `files` replaces either.
@@ -658,15 +658,15 @@ fn nested_cfg_attr_paths_follow_each_existing_directory_once(#[case] path: &str)
 )]
 #[case::absolute_exclude(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"/ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
 )]
 #[case::exclude_above_the_root(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"..\""))],
-    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
 )]
 #[case::exclude_climbing_out_and_back(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"p/../../ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 5, column 11\n  |\n5 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
 )]
 // The disk checks of an entry live in `exclude`; this pins that the load names the config.
 #[case::exclude_naming_nothing(
@@ -1300,7 +1300,7 @@ fn banning(names: &str, exclude: Option<&str>) -> Content {
     let excluded = exclude.map_or_else(String::new, |entry| format!("exclude = [{entry}]\n"));
     Content::Text(
         format!(
-            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nsubscriber-crates = []\n{excluded}"
+            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n{excluded}"
         )
         .leak(),
     )
@@ -1356,6 +1356,88 @@ fn banned_file_findings(
         .map(ToString::to_string)
         .collect();
     assert_eq!(findings, expected);
+}
+
+/// - A `slow-timeout` key at any depth of `.config/nextest.toml` at the workspace root is a
+///   finding at the file: an override block, a profile setting, an inline table, a dotted
+///   key, and a slow-timeout only a nested array or table value holds.
+/// - The file absent, or present without the key, is not a finding. A directory of the name
+///   is not the file. An unparsable file is an error: samlinter cannot inspect it.
+#[rstest]
+#[case::absent(&[], &[])]
+#[case::clean_without_the_key(
+    &[(".config/nextest.toml", Content::Text("retries = 1\n"))],
+    &[]
+)]
+#[case::override_block(
+    &[(".config/nextest.toml", Content::Text("[[profile.default.overrides]]\nfilter = 'package(p)'\nslow-timeout = { period = \"60s\", terminate-after = 45 }\n"))],
+    &[".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it"]
+)]
+#[case::profile_level(
+    &[(".config/nextest.toml", Content::Text("[profile.default]\nslow-timeout = \"60s\"\n"))],
+    &[".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it"]
+)]
+#[case::dotted_key(
+    &[(".config/nextest.toml", Content::Text("[profile.default]\nslow-timeout.period = \"60s\"\n"))],
+    &[".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it"]
+)]
+#[case::inside_an_array(
+    &[(".config/nextest.toml", Content::Text("retries = [{ slow-timeout = \"60s\" }]\n"))],
+    &[".config/nextest.toml: nextest_slow_timeout: `slow-timeout` in .config/nextest.toml waits a slow test out instead of fixing it; delete it"]
+)]
+#[case::a_directory_is_not_the_file(
+    &[(".config/nextest.toml", Content::Directory)],
+    &[]
+)]
+fn nextest_slow_timeout_findings(#[case] files: &[(&str, Content)], #[case] expected: &[&str]) {
+    let mut entries: Vec<(&str, Content)> = vec![("p/Cargo.toml", Content::Text(""))];
+    entries.extend_from_slice(files);
+    let workspace = load(&entries, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::NextestSlowTimeout)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, expected);
+}
+
+/// With the rule off (`ban-nextest-slow-timeout = false`), the loader skips the lookup
+/// entirely: a `.config/nextest.toml` carrying `slow-timeout` loads clean.
+#[test]
+fn nextest_slow_timeout_off_skips_the_lookup() {
+    let workspace = load(
+        &[
+            ("p/Cargo.toml", Content::Text("")),
+            (
+                "samlinter.toml",
+                Content::Text(
+                    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nsubscriber-crates = []\n",
+                ),
+            ),
+            (
+                ".config/nextest.toml",
+                Content::Text("[profile.default]\nslow-timeout = \"60s\"\n"),
+            ),
+        ],
+        &["p/Cargo.toml"],
+    )
+    .unwrap();
+    assert_eq!(workspace.nextest_slow_timeout, None);
+}
+
+#[test]
+fn an_unparsable_nextest_config_is_an_error() {
+    let error = load(
+        &[
+            ("p/Cargo.toml", Content::Text("")),
+            (".config/nextest.toml", Content::Text("slow-timeout = [\n")),
+        ],
+        &["p/Cargo.toml"],
+    )
+    .map(|_| ())
+    .unwrap_err();
+    assert_eq!(error.to_string(), "cannot parse .config/nextest.toml");
 }
 
 /// - The README a binary needs sits beside its manifest, and the finding names that path.

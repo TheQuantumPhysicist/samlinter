@@ -57,6 +57,13 @@ subscriber-crates = ["tracing-subscriber"]
 # - Plain file names only; a directory as an entry is a config error.
 banned-files = ["rust-toolchain", "rust-toolchain.toml"]
 
+# - Whether the rule `nextest_slow_timeout` runs: a `slow-timeout` key at any depth of
+#   `.config/nextest.toml` at the workspace root (nextest's only config location) is a
+#   whole-file finding. The file absent, or clean, is fine; an unparsable one is an error.
+# - A slow test is a finding to investigate and fix or split, never a wait to extend:
+#   raising the timeout keeps the test slow while every run pays for it.
+ban-nextest-slow-timeout = true
+
 # - Optional: files and directories every rule is silenced for. For generated code only,
 #   never to silence a finding in code people write.
 # - Paths relative to the workspace root, written with `/`; a directory covers everything

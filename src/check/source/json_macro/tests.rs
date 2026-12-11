@@ -89,6 +89,7 @@ fn exempted_with_an_expect_on_the_function() {
         forbidden_words: Vec::new(),
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
+        ban_nextest_slow_timeout: false,
         subscriber_crates: Vec::new(),
     };
     let file = super::super::super::text_file(

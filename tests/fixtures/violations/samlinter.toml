@@ -3,3 +3,4 @@ forbidden-words-insensitive = []
 subscriber-crates = ["tracing-subscriber"]
 # Read NOTES.md first.
 banned-files = ["rust-toolchain", "rust-toolchain.toml"]
+ban-nextest-slow-timeout = true

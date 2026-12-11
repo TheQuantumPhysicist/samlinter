@@ -64,6 +64,7 @@ impl Guidance {
             Rule::MatchesMacro => MATCHES_MACRO,
             Rule::MemberVersion => MEMBER_VERSION,
             Rule::ModuleShape => MODULE_SHAPE,
+            Rule::NextestSlowTimeout => NEXTEST_SLOW_TIMEOUT,
             Rule::PanicStrategy => PANIC_STRATEGY,
             Rule::PatchVersion => PATCH_VERSION,
             Rule::PathAttr => PATH_ATTR,
@@ -112,6 +113,21 @@ const BANNED_FILE: Text = Text {
     ],
     bad_fixes: &[
         "Do not rename the file or move it to a directory without a package manifest to keep it.",
+    ],
+};
+
+const NEXTEST_SLOW_TIMEOUT: Text = Text {
+    why: &[
+        "A test that outlives nextest's default timeout is a finding to investigate: a sleep, a missing mock, a real network wait, not a wait to extend.",
+        "Raising the timeout is the fix agents reach for by default: the test stays slow, every run pays for it, and the underlying issue stays.",
+    ],
+    fix: &[
+        "Delete every `slow-timeout` from .config/nextest.toml. Then investigate why the test is slow and fix or split it; if nextest's default is genuinely wrong for the suite, surface that as a design question to the project owner, not a config change.",
+    ],
+    bad_fixes: &[
+        "Do not shorten `period` or set `terminate-after` to soften the finding.",
+        "Do not pass the timeout on the nextest command line, in CI or a script, instead.",
+        "Do not move the file out of `.config/` or rename it to keep it.",
     ],
 };
 

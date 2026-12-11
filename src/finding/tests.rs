@@ -110,6 +110,7 @@ fn exempted_in(rule: Rule) -> &'static str {
 #[case::matches_macro(Rule::MatchesMacro, "rust")]
 #[case::member_version(Rule::MemberVersion, "cargo.toml")]
 #[case::module_shape(Rule::ModuleShape, "rust")]
+#[case::nextest_slow_timeout(Rule::NextestSlowTimeout, "nowhere")]
 #[case::panic_strategy(Rule::PanicStrategy, "nowhere")]
 #[case::patch_version(Rule::PatchVersion, "cargo.toml")]
 #[case::path_attr(Rule::PathAttr, "rust")]

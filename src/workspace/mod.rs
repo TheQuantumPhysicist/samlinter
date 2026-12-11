@@ -25,6 +25,8 @@ const README: &str = "README.md";
 
 const CONFIG: &str = "samlinter.toml";
 
+const NEXT_CONFIG: &str = ".config/nextest.toml";
+
 pub struct TextFile {
     /// The file's absolute path, lexically normalized: `tests/../src/x.rs` is `src/x.rs`.
     pub path: PathBuf,
@@ -166,6 +168,9 @@ pub struct Workspace {
     /// - Looked up with no exclusion: `check` drops the finding the way it drops every
     ///   rule's on a covered path.
     pub banned_files: Vec<PathBuf>,
+    /// `.config/nextest.toml` at the workspace root, nextest's only config location, when
+    /// it carries a `slow-timeout` key at any depth; absent or clean is `None`.
+    pub nextest_slow_timeout: Option<PathBuf>,
     /// The workspace root, absolute and lexically normalized.
     pub root_dir: PathBuf,
     /// The modules and cargo paths samlinter does not follow, sorted, each once.
@@ -434,6 +439,8 @@ fn assemble(
             .to_path_buf()
     }));
     let banned_files = banned_files(files, root_dir, &settings.banned_files, &dirs)?;
+    let nextest_slow_timeout =
+        nextest_slow_timeout(files, root_dir, settings.ban_nextest_slow_timeout)?;
 
     Ok(Workspace {
         root,
@@ -442,6 +449,7 @@ fn assemble(
         settings,
         excluded,
         banned_files,
+        nextest_slow_timeout,
         root_dir: root_dir.clone(),
         warnings: warnings.into_iter().collect(),
     })
@@ -1028,6 +1036,62 @@ fn banned_files(
         }
     }
     Ok(found.into_iter().collect())
+}
+
+/// - When the project turns the rule on (`ban-nextest-slow-timeout` in samlinter.toml):
+///   `.config/nextest.toml` at the workspace root when it carries a `slow-timeout` key at
+///   any depth, as output shows it; absent or clean is `None`.
+/// - Off, or with the file absent or clean: `None`. Unreadable or unparsable is an error:
+///   a config samlinter cannot inspect cannot be shown to carry none. A directory of the
+///   name is not the file, like `banned_files`.
+fn nextest_slow_timeout(
+    files: &impl Files,
+    root_dir: &Path,
+    enabled: bool,
+) -> Result<Option<PathBuf>> {
+    if !enabled {
+        return Ok(None);
+    }
+    let written = root_dir.join(NEXT_CONFIG);
+    let Looked::File(file) = look(files, root_dir, &Excluded::default(), &written)? else {
+        return Ok(None);
+    };
+    let config = read_file(files, root_dir, file)?;
+    let document = config
+        .text
+        .parse::<toml_edit::DocumentMut>()
+        .with_context(|| format!("cannot parse {}", config.shown.display()))?;
+    Ok(table_slow_timeouts(document.as_table()).then_some(config.shown))
+}
+
+/// Whether the table or any value in it names `slow-timeout` at any depth.
+fn table_slow_timeouts(table: &toml_edit::Table) -> bool {
+    table
+        .iter()
+        .any(|(key, item)| key == "slow-timeout" || item_slow_timeouts(item))
+}
+
+fn item_slow_timeouts(item: &toml_edit::Item) -> bool {
+    match item {
+        toml_edit::Item::Table(table) => table_slow_timeouts(table),
+        toml_edit::Item::ArrayOfTables(tables) => tables.iter().any(table_slow_timeouts),
+        toml_edit::Item::Value(value) => value_slow_timeouts(value),
+        toml_edit::Item::None => false,
+    }
+}
+
+fn value_slow_timeouts(value: &toml_edit::Value) -> bool {
+    match value {
+        toml_edit::Value::InlineTable(table) => table
+            .iter()
+            .any(|(key, value)| key == "slow-timeout" || value_slow_timeouts(value)),
+        toml_edit::Value::Array(array) => array.iter().any(value_slow_timeouts),
+        toml_edit::Value::String(_)
+        | toml_edit::Value::Integer(_)
+        | toml_edit::Value::Float(_)
+        | toml_edit::Value::Boolean(_)
+        | toml_edit::Value::Datetime(_) => false,
+    }
 }
 
 /// The file at `written`, which no `exclude` entry applies to.
