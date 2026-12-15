@@ -8,6 +8,16 @@
 #[path = "../src/workspace/lookup/tests/on_drop.rs"]
 mod on_drop;
 
+#[cfg_attr(
+    samlinter,
+    expect(
+        path_attr,
+        reason = "one nonce helper shared with the unit tests: this test cannot reach #[cfg(test)] code, and those tests ship in src/, the only published part"
+    )
+)]
+#[path = "../src/test_nonce.rs"]
+mod test_nonce;
+
 use on_drop::OnDrop;
 use rstest::rstest;
 use std::collections::BTreeSet;
@@ -423,7 +433,7 @@ fn scratch_config(name: &str, logging: Logging) -> [(&'static str, String); 2] {
         (
             "samlinter.toml",
             format!(
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = [{subscribers}]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = [{subscribers}]\n"
             ),
         ),
     ]
@@ -783,7 +793,7 @@ fn excluded_files_are_not_linted() {
         vec![
             (
                 "samlinter.toml",
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
                     .to_owned(),
             ),
             ("src/lib.rs", "mod generated;\n".to_owned()),
@@ -841,13 +851,54 @@ fn missing_config_is_an_error() {
 }
 
 #[test]
-fn invalid_config_is_an_error() {
+fn an_unknown_config_key_warns_and_the_run_continues() {
     let output = samlinter("misconfigured").unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&output.stderr),
-        "samlinter: invalid samlinter.toml: TOML parse error at line 4, column 1\n  |\n4 | severity = \"warn\"\n  | ^^^^^^^^\nunknown field `severity`, expected one of `forbidden-words`, `forbidden-words-insensitive`, `forbidden-patterns`, `banned-files`, `ban-nextest-slow-timeout`, `subscriber-crates`, `exclude`\n\n"
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr
+            .contains("samlinter: warning: samlinter.toml: unknown key `severity`; it is ignored"),
+        "{stderr}"
     );
-    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr.contains(
+            "samlinter: warning: samlinter.toml: unknown key `unknown-thing`; it is ignored"
+        ),
+        "{stderr}"
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+/// A `samlinter.toml` that exists but does not parse is an error (exit 2), never a
+/// warning and never a clean run.
+#[test]
+fn invalid_config_is_an_error() {
+    let (manifest, _cleanup) =
+        scratch_workspace("invalid_config_run", vec![("src/lib.rs", String::new())]).unwrap();
+    fs::write(
+        manifest.with_file_name("samlinter.toml"),
+        "banned-files = \"not-a-list\"\n",
+    )
+    .unwrap();
+    assert_error(
+        &run(&[OsStr::new("--manifest-path"), manifest.as_os_str()]).unwrap(),
+        &["invalid samlinter.toml"],
+    );
+}
+
+#[test]
+fn a_missing_validate_target_is_an_error() {
+    assert_error(
+        &run(&[
+            OsStr::new("--validate-config"),
+            manifest("misconfigured")
+                .parent()
+                .unwrap()
+                .join("absent.toml")
+                .as_os_str(),
+        ])
+        .unwrap(),
+        &["cannot read"],
+    );
 }
 
 #[test]
@@ -922,6 +973,139 @@ fn help_prints_usage_and_passes() {
     assert!(stdout.ends_with("\nExit status: 0 clean, 1 findings, 2 error.\n"));
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn config_help_lists_every_key_and_passes() {
+    let output = run(&[OsStr::new("--config-help")]).unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    for key in [
+        "forbidden-words",
+        "forbidden-words-insensitive",
+        "forbidden-patterns",
+        "banned-files",
+        "subscriber-crates",
+        "ban-nextest-slow-timeout",
+        "ban-enum-peel",
+        "ban-hand-rolled-match",
+        "ban-boolean-state-pairs",
+        "exclude",
+    ] {
+        assert!(stdout.contains(&format!("  {key}: ")), "{key} missing");
+    }
+    assert!(stdout.contains("samlinter --config-help <key>"));
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn config_help_for_a_key_prints_examples_and_passes() {
+    let output = run(&[OsStr::new("--config-help"), OsStr::new("ban-enum-peel")]).unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.starts_with("ban-enum-peel: "));
+    assert!(stdout.contains("if let"));
+    assert!(stdout.contains("match state"));
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn config_help_for_an_unknown_key_is_an_error() {
+    let output = run(&[OsStr::new("--config-help"), OsStr::new("ban-slow-timeout")]).unwrap();
+    assert_error(&output, &["unknown config key `ban-slow-timeout`"]);
+}
+
+#[test]
+fn generate_config_writes_a_starter_and_never_overwrites() {
+    let path = std::env::temp_dir().join(format!("samlinter-generate-cli-{}", test_nonce::nonce()));
+    let argument = OsStr::new(path.to_str().expect("a utf-8 temp path"));
+    let output = run(&[OsStr::new("--generate-config"), argument]).unwrap();
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("wrote {}\n", path.display())
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let written = fs::read_to_string(&path).unwrap();
+    assert!(written.starts_with("# samlinter reads this file from the workspace root."));
+    for key in [
+        "forbidden-words",
+        "forbidden-words-insensitive",
+        "banned-files",
+        "subscriber-crates",
+        "ban-nextest-slow-timeout",
+        "ban-enum-peel",
+        "ban-hand-rolled-match",
+        "ban-boolean-state-pairs",
+    ] {
+        assert!(written.contains(&format!("\n{key} = ")), "{key} missing");
+    }
+    let again = run(&[OsStr::new("--generate-config"), argument]).unwrap();
+    assert_error(&again, &["exists; delete it before generating"]);
+    fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn validate_config_accepts_a_valid_file() {
+    let path = manifest("clean").parent().unwrap().join("samlinter.toml");
+    let output = run(&[OsStr::new("--validate-config"), path.as_os_str()]).unwrap();
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("{} is valid\n", path.display())
+    );
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn validate_config_warns_on_unknown_keys_and_passes() {
+    let path = manifest("misconfigured")
+        .parent()
+        .unwrap()
+        .join("samlinter.toml");
+    let output = run(&[OsStr::new("--validate-config"), path.as_os_str()]).unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(&format!(
+            "samlinter: warning: {}: unknown key `severity`; it is ignored",
+            path.display()
+        )),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!(
+            "samlinter: warning: {}: unknown key `unknown-thing`; it is ignored",
+            path.display()
+        )),
+        "{stderr}"
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn validate_config_rejects_an_invalid_file() {
+    let path = scratch_toml("invalid");
+    fs::write(&path, "forbidden-words = []").unwrap();
+    let output = run(&[OsStr::new("--validate-config"), path.as_os_str()]).unwrap();
+    assert_error(&output, &[&format!("invalid {}", path.display())]);
+    fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn validate_config_rejects_an_absent_file() {
+    let path = scratch_toml("absent");
+    assert_error(
+        &run(&[OsStr::new("--validate-config"), path.as_os_str()]).unwrap(),
+        &[&format!("cannot read {}", path.display())],
+    );
+}
+
+/// A unique scratch path with this label; the nonce separates concurrent runs.
+fn scratch_toml(label: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "samlinter-validate-{}-{}",
+        label,
+        test_nonce::nonce()
+    ))
 }
 
 #[test]

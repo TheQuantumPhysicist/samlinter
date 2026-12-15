@@ -1,4 +1,4 @@
-use super::{BadPath, Directory, FileKind, candidates, declarations};
+use super::{BadPath, Directory, FileKind, candidates, parsed};
 use ra_ap_syntax::Edition;
 use rstest::rstest;
 use std::ffi::OsStr;
@@ -24,7 +24,8 @@ fn resolve_in(
 ) -> Vec<String> {
     let file = Path::new(file);
     let directory = |dir: &Path| Ok(existing(dir).map_or(Directory::Absent, Directory::At));
-    declarations(text, edition)
+    parsed(text, edition)
+        .declarations
         .unwrap()
         .iter()
         .map(|declaration| {
@@ -38,6 +39,26 @@ fn resolve_in(
             format!("{}: {}", declaration.line, files.join(", "))
         })
         .collect()
+}
+
+#[rstest]
+#[case::plain_names(
+    "enum Color { Red, Green, Blue }\nmod inner {\n    enum Duo { One, Two }\n}\nfn f() {\n    enum Hidden { X, Y, Z }\n}\n",
+    vec![("Color".to_owned(), 3), ("Duo".to_owned(), 2)]
+)]
+#[case::raw_identifier_name(
+    "enum r#match { Red, Green }\n",
+    vec![("match".to_owned(), 2)]
+)]
+#[case::an_out_of_line_module_indexes_nothing(
+    "mod m;\nenum Color { Red, Green, Blue }\n",
+    vec![("Color".to_owned(), 3)]
+)]
+fn parsed_indexes_the_enums_a_file_declares(
+    #[case] text: &str,
+    #[case] expected: Vec<(String, usize)>,
+) {
+    assert_eq!(parsed(text, Edition::Edition2024).enums, expected);
 }
 
 #[rstest]
@@ -355,7 +376,7 @@ fn inline_path_locations_need_an_existing_directory(
 #[test]
 fn unanswered_directory_is_entered_as_written() {
     let text = "#[cfg_attr(unix, path = \"../u\")]\nmod m {\n    mod n;\n}\n";
-    let declarations = declarations(text, Edition::Edition2024).unwrap();
+    let declarations = parsed(text, Edition::Edition2024).declarations.unwrap();
     let declaration = declarations.first().unwrap();
     let directory = |dir: &Path| {
         Ok(if dir == Path::new("src/../u") {
@@ -448,7 +469,7 @@ fn fixed_inline_path_is_entered_without_a_directory(#[case] text: &str) {
 #[case::inner_path_in_inline_module("mod m {\n    #![path = 5]\n    mod n;\n}\n", 2)]
 fn rejects_a_path_that_is_not_a_string(#[case] text: &str, #[case] line: usize) {
     assert_eq!(
-        declarations(text, Edition::Edition2024).unwrap_err(),
+        parsed(text, Edition::Edition2024).declarations.unwrap_err(),
         BadPath { line }
     );
 }

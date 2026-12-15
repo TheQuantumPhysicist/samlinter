@@ -30,6 +30,10 @@ fn every_rule_explains_why_how_and_what_not_to_do() {
     Rule::BinaryReadme,
     "Someone who finds a binary needs to know what it is for and how to run it without reading its source."
 )]
+#[case::boolean_state_pairs(
+    Rule::BooleanStatePairs,
+    "Two or more `is_*`/`has_*` bool fields encode one state as independent bits: the type permits every combination, whether or not a legal state uses it, and every reader re-derives which combinations those are."
+)]
 #[case::discarded_result(
     Rule::DiscardedResult,
     "A bare `let _ =` throws the result away: a call that can fail hides its error, and a reader cannot tell a deliberate discard from an accidental one."
@@ -50,6 +54,10 @@ fn every_rule_explains_why_how_and_what_not_to_do() {
     Rule::EnumIs,
     "strum's `EnumIs` generates `.is_variant()` shortcuts, the same absorption hazard as `matches!`: when a variant is added, every check keeps compiling and silently answers false."
 )]
+#[case::enum_peel(
+    Rule::EnumPeel,
+    "An `if let` or a wildcard-armed `match` peels the cases it names off an enum and leaves the rest to be handled elsewhere: adding a variant compiles silently, and no compiler check forces the peeled site to reconsider it."
+)]
 #[case::feature_flags(
     Rule::FeatureFlags,
     "Every feature flag doubles the set of build configurations. Most combinations never get built or tested, so bugs hide in them."
@@ -61,6 +69,10 @@ fn every_rule_explains_why_how_and_what_not_to_do() {
 #[case::forbidden_word(
     Rule::ForbiddenWord,
     "The project lists this word or phrase under `forbidden-words` or `forbidden-words-insensitive` in samlinter.toml because it must not appear in comments or README files."
+)]
+#[case::hand_rolled_match(
+    Rule::HandRolledMatch,
+    "A chain of if-lets on one identical scrutinee is a match written as control flow: the compiler cannot see the cases are exhaustive, so adding a case to the scrutinee's type compiles silently and the chain keeps answering only for the cases it named."
 )]
 #[case::item_order(
     Rule::ItemOrder,

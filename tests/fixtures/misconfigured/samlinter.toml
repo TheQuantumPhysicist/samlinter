@@ -1,4 +1,10 @@
 forbidden-words = []
 forbidden-words-insensitive = []
+banned-files = []
+ban-nextest-slow-timeout = false
+ban-enum-peel = false
+ban-hand-rolled-match = false
+ban-boolean-state-pairs = false
 subscriber-crates = []
 severity = "warn"
+unknown-thing = 1

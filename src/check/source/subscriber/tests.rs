@@ -167,6 +167,9 @@ fn subscribers(configured: &str) -> Config {
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: words(&[configured]),
     }
 }

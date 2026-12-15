@@ -1,5 +1,5 @@
 use super::super::text_file;
-use super::{FileKind, Installs, check};
+use super::{Enums, FileKind, Installs, check};
 use crate::config::{Config, Settings, forbidden_words};
 use crate::workspace::{TestCode, TextFile};
 use ra_ap_syntax::Edition;
@@ -21,12 +21,23 @@ fn findings_in(
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: Vec::new(),
     };
-    check(&file, edition, &config, installs, kind, testness)
-        .iter()
-        .map(ToString::to_string)
-        .collect()
+    check(
+        &file,
+        edition,
+        &config,
+        installs,
+        kind,
+        testness,
+        &Enums::default(),
+    )
+    .iter()
+    .map(ToString::to_string)
+    .collect()
 }
 
 fn findings(text: &str) -> Vec<String> {
@@ -45,9 +56,9 @@ fn findings(text: &str) -> Vec<String> {
 #[test]
 fn a_pattern_flags_its_match_in_a_comment() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
     )
-    .unwrap()
+    .unwrap().0
     .config;
     let file = text_file("src/lib.rs", "// see CORE-23 and CORE-24\nfn f() {}\n");
     assert_eq!(
@@ -57,7 +68,8 @@ fn a_pattern_flags_its_match_in_a_comment() {
             &config,
             Installs::Allowed,
             FileKind::ModRs,
-            TestCode::NotTest
+            TestCode::NotTest,
+            &Enums::default(),
         )
         .iter()
         .map(ToString::to_string)
@@ -94,6 +106,13 @@ fn non_mod_findings(text: &str) -> Vec<String> {
         "src/lib.rs:2:6: syntax_error: expected value parameter",
         "src/lib.rs:2:6: syntax_error: expected R_PAREN",
         "src/lib.rs:2:8: syntax_error: expected R_CURLY",
+    ]
+)]
+#[case::a_let_under_an_or_is_a_syntax_error_not_a_peel(
+    "fn f(c: Color) {\n    if let Color::Red = c || let Color::Green = d {\n        paint();\n    }\n}\n",
+    &[
+        "src/lib.rs:2:8: syntax_error: `let` expressions are not supported here",
+        "src/lib.rs:2:30: syntax_error: `let` expressions are not supported here",
     ]
 )]
 fn file_with_syntax_errors_is_reported_not_linted(#[case] text: &str, #[case] expected: &[&str]) {
@@ -501,6 +520,9 @@ fn module_shape_shows_the_display_path_not_the_real_one() {
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: Vec::new(),
     };
     assert_eq!(
@@ -510,7 +532,8 @@ fn module_shape_shows_the_display_path_not_the_real_one() {
             &config,
             Installs::Allowed,
             FileKind::NonModRs,
-            TestCode::NotTest
+            TestCode::NotTest,
+            &Enums::default(),
         )
         .iter()
         .map(ToString::to_string)

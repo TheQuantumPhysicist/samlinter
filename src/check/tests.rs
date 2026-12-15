@@ -1,7 +1,7 @@
 use super::{PROFILES, run, text_file};
 use crate::config::{Config, forbidden_words, words};
 use crate::workspace::{
-    Dependency, Excluded, FileKind, Package, PackageKind, Readme, Root, Section, SourceFile,
+    Dependency, Enums, Excluded, FileKind, Package, PackageKind, Readme, Root, Section, SourceFile,
     TestCode, TextFile, Workspace,
 };
 use ra_ap_syntax::Edition;
@@ -59,6 +59,7 @@ fn marked_workspace(edition: Edition, test: TestCode, source: &str) -> Workspace
         excluded: Excluded::default(),
         banned_files: Vec::new(),
         nextest_slow_timeout: None,
+        enums: Enums::default(),
         root_dir: PathBuf::from("/workspace"),
         warnings: Vec::new(),
         root: Root::Virtual {
@@ -87,6 +88,9 @@ fn config() -> Config {
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: Vec::new(),
     }
 }

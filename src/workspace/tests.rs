@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 const ROOT: &str = "/ws";
 
-const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n";
+const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n";
 
 /// - Loads a workspace at `/ws` holding `files` plus a root `Cargo.toml` and `samlinter.toml`;
 ///   an entry in `files` replaces either.
@@ -658,15 +658,15 @@ fn nested_cfg_attr_paths_follow_each_existing_directory_once(#[case] path: &str)
 )]
 #[case::absolute_exclude(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"/ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
 )]
 #[case::exclude_above_the_root(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"..\""))],
-    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
 )]
 #[case::exclude_climbing_out_and_back(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"p/../../ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 6, column 11\n  |\n6 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
 )]
 // The disk checks of an entry live in `exclude`; this pins that the load names the config.
 #[case::exclude_naming_nothing(
@@ -1300,7 +1300,7 @@ fn banning(names: &str, exclude: Option<&str>) -> Content {
     let excluded = exclude.map_or_else(String::new, |entry| format!("exclude = [{entry}]\n"));
     Content::Text(
         format!(
-            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nban-nextest-slow-timeout = true\nsubscriber-crates = []\n{excluded}"
+            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n{excluded}"
         )
         .leak(),
     )
@@ -1402,6 +1402,180 @@ fn nextest_slow_timeout_findings(#[case] files: &[(&str, Content)], #[case] expe
     assert_eq!(findings, expected);
 }
 
+/// Every anti-smear switch on, for the rules the enum index feeds.
+const ANTI_SMEAR_ON: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+
+/// The enum index feeds `enum_peel` through `check::run`: a file the walk parsed indexes
+/// its enums workspace-wide, and an excluded file's enums stay out of the index, so an
+/// `if let` on one is silent.
+#[rstest]
+#[case::the_walk_indexes_a_declared_enum(
+    "",
+    &["p/src/lib.rs:4:5: enum_peel: `if let` peels one case of `Color` off: match every variant exhaustively instead"]
+)]
+#[case::an_excluded_files_enums_stay_unindexed(
+    "\nexclude = [\"p/src/color.rs\"]\n",
+    &[]
+)]
+fn enum_peel_runs_on_the_enums_the_walk_indexed(#[case] exclude: &str, #[case] expected: &[&str]) {
+    let config = format!("{ANTI_SMEAR_ON}{exclude}");
+    let files = [
+        ("samlinter.toml", Content::Text(config.leak())),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text(
+                "mod color;\n\nfn f(c: Color) {\n    if let Color::Red = c {\n        paint();\n    }\n}\n",
+            ),
+        ),
+        (
+            "p/src/color.rs",
+            Content::Text("pub enum Color { Red, Green, Blue }\n"),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::EnumPeel)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, expected);
+}
+
+/// With `ban-hand-rolled-match = true`, the two-if-let chain on one identical scrutinee
+/// is one finding at the chain head, through the full `check::run` pipeline.
+#[test]
+fn hand_rolled_match_runs_on_the_chain() {
+    let files = [
+        ("samlinter.toml", Content::Text(ANTI_SMEAR_ON)),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text(
+                "fn f(c: Color) {\n    if let Color::Red = c {\n        paint();\n    } else if let Color::Red = c {\n        rust();\n    }\n}\n",
+            ),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::HandRolledMatch)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        findings,
+        [
+            "p/src/lib.rs:2:5: hand_rolled_match: an if-let chain on one identical scrutinee hand-rolls a match: match on it exhaustively instead"
+        ]
+    );
+}
+
+/// With `ban-boolean-state-pairs = true`, the two-`is_`-bool struct is one finding at
+/// the `struct` keyword, through the full `check::run` pipeline.
+#[test]
+fn boolean_state_pairs_runs_on_the_struct() {
+    let files = [
+        ("samlinter.toml", Content::Text(ANTI_SMEAR_ON)),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text("struct Connection {\n    is_open: bool,\n    is_tls: bool,\n}\n"),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::BooleanStatePairs)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        findings,
+        [
+            "p/src/lib.rs:1:1: boolean_state_pairs: boolean fields split one state across several bits: model the legal states as one enum instead"
+        ]
+    );
+}
+
+/// With `ban-enum-peel = false`, the peel `enum_peel_runs_on_the_enums_the_walk_indexed`
+/// reports stays silent: the switch gates the rule, the file and the index unchanged.
+#[test]
+fn enum_peel_off_skips_the_peel() {
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+    let files = [
+        ("samlinter.toml", Content::Text(config)),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text(
+                "mod color;\n\nfn f(c: Color) {\n    if let Color::Red = c {\n        paint();\n    }\n}\n",
+            ),
+        ),
+        (
+            "p/src/color.rs",
+            Content::Text("pub enum Color { Red, Green, Blue }\n"),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::EnumPeel)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, Vec::<String>::new());
+}
+
+/// With `ban-hand-rolled-match = false`, the two-if-let chain on one identical scrutinee
+/// its rule reports at the head stays silent.
+#[test]
+fn hand_rolled_match_off_skips_the_chain() {
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = false\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+    let files = [
+        ("samlinter.toml", Content::Text(config)),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text(
+                "fn f(c: Color) {\n    if let Color::Red = c {\n        paint();\n    } else if let Color::Red = c {\n        rust();\n    }\n}\n",
+            ),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::HandRolledMatch)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, Vec::<String>::new());
+}
+
+/// With `ban-boolean-state-pairs = false`, the two-`is_`-bool struct its rule reports at
+/// the `struct` keyword stays silent.
+#[test]
+fn boolean_state_pairs_off_skips_the_struct() {
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = false\nsubscriber-crates = []\n";
+    let files = [
+        ("samlinter.toml", Content::Text(config)),
+        ("p/Cargo.toml", Content::Text("")),
+        (
+            "p/src/lib.rs",
+            Content::Text("struct Connection {\n    is_open: bool,\n    is_tls: bool,\n}\n"),
+        ),
+    ];
+    let workspace = load(&files, &["p/Cargo.toml"]).unwrap();
+    let findings: Vec<String> = check::run(&workspace)
+        .unwrap()
+        .iter()
+        .filter(|finding| finding.rule == Rule::BooleanStatePairs)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(findings, Vec::<String>::new());
+}
+
 /// With the rule off (`ban-nextest-slow-timeout = false`), the loader skips the lookup
 /// entirely: a `.config/nextest.toml` carrying `slow-timeout` loads clean.
 #[test]
@@ -1412,7 +1586,7 @@ fn nextest_slow_timeout_off_skips_the_lookup() {
             (
                 "samlinter.toml",
                 Content::Text(
-                    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nsubscriber-crates = []\n",
+                    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n",
                 ),
             ),
             (

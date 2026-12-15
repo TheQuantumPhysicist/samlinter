@@ -47,15 +47,18 @@ impl Guidance {
         let text = match rule {
             Rule::BannedFile => BANNED_FILE,
             Rule::BinaryReadme => BINARY_README,
+            Rule::BooleanStatePairs => BOOLEAN_STATE_PAIRS,
             Rule::DiscardedResult => DISCARDED_RESULT,
             Rule::DirectRng => DIRECT_RNG,
             Rule::EmDash => EM_DASH,
             Rule::Emoji => EMOJI,
             Rule::EnumIs => ENUM_IS,
+            Rule::EnumPeel => ENUM_PEEL,
             Rule::FeatureFlags => FEATURE_FLAGS,
             Rule::FnSpacing => FN_SPACING,
             Rule::ForbiddenPattern => FORBIDDEN_PATTERN,
             Rule::ForbiddenWord => FORBIDDEN_WORD,
+            Rule::HandRolledMatch => HAND_ROLLED_MATCH,
             Rule::ItemOrder => ITEM_ORDER,
             Rule::ItemSpacing => ITEM_SPACING,
             Rule::JsonMacro => JSON_MACRO,
@@ -102,6 +105,20 @@ impl fmt::Display for Guidance {
         })
     }
 }
+
+const BOOLEAN_STATE_PAIRS: Text = Text {
+    why: &[
+        "Two or more `is_*`/`has_*` bool fields encode one state as independent bits: the type permits every combination, whether or not a legal state uses it, and every reader re-derives which combinations those are.",
+    ],
+    fix: &[
+        "Model the state as one enum with a variant per legal state, and match on it exhaustively at one site, so an impossible combination cannot be constructed.",
+        "Only for a struct the project cannot reshape, exempt the site with the project owner's approval: `#[cfg_attr(samlinter, expect(boolean_state_pairs, reason = \"<why>\"))]`.",
+    ],
+    bad_fixes: &[
+        "Do not rename the fields to dodge the `is_*`/`has_*` prefix; the state stays smeared across bits.",
+        "Do not rename the file, move the code into a test module, or add a bare allow to silence the finding.",
+    ],
+};
 
 const BANNED_FILE: Text = Text {
     why: &[
@@ -201,6 +218,22 @@ const EMOJI: Text = Text {
     ],
 };
 
+const ENUM_PEEL: Text = Text {
+    why: &[
+        "An `if let` or a wildcard-armed `match` peels the cases it names off an enum and leaves the rest to be handled elsewhere: adding a variant compiles silently, and no compiler check forces the peeled site to reconsider it.",
+        "Every peel is another control path through the function, so the states the enum type could hold in one place spread across the code.",
+    ],
+    fix: &[
+        "Match on the enum exhaustively at one site, naming every variant, so adding a variant breaks the build there and nowhere else.",
+        "If a variant needs no action, give it a named arm that says so, not a wildcard that stands in for it.",
+        "Only for genuinely open-ended input, exempt the site with the project owner's approval: `#[cfg_attr(samlinter, expect(enum_peel, reason = \"<why>\"))]`.",
+    ],
+    bad_fixes: &[
+        "Do not add another `if let` or a boolean flag to cover the remaining variants; that is the same peel one level deeper.",
+        "Do not rename the file, move the code into a test module, or add a bare allow to silence the finding.",
+    ],
+};
+
 const ENUM_IS: Text = Text {
     why: &[
         "strum's `EnumIs` generates `.is_variant()` shortcuts, the same absorption hazard as `matches!`: when a variant is added, every check keeps compiling and silently answers false.",
@@ -211,6 +244,21 @@ const ENUM_IS: Text = Text {
     ],
     bad_fixes: &[
         "Do not replace `.is_variant()` with a `matches!` check or a catch-all arm; they absorb new variants the same way.",
+    ],
+};
+
+const HAND_ROLLED_MATCH: Text = Text {
+    why: &[
+        "A chain of if-lets on one identical scrutinee is a match written as control flow: the compiler cannot see the cases are exhaustive, so adding a case to the scrutinee's type compiles silently and the chain keeps answering only for the cases it named.",
+    ],
+    fix: &[
+        "Replace the chain with one match on the scrutinee, naming every case exhaustively.",
+        "If the cases do not share one type to match on, name the state they carve out as one enum and match on that.",
+        "Only for genuinely open-ended input, exempt the site with the project owner's approval: `#[cfg_attr(samlinter, expect(hand_rolled_match, reason = \"<why>\"))]`.",
+    ],
+    bad_fixes: &[
+        "Do not lengthen the chain with another if-let; that is the same hand-rolled match one case longer.",
+        "Do not rename the file, move the code into a test module, or add a bare allow to silence the finding.",
     ],
 };
 
@@ -339,7 +387,7 @@ const LIBRARY_SUBSCRIBER: Text = Text {
 const MALFORMED_EXEMPTION: Text = Text {
     why: &[
         "An exemption must name exactly which rule it lifts and why, so a reviewer can judge it. A malformed exemption exempts nothing.",
-        "Every rule with findings in Rust source accepts an exemption on the node that holds the finding: `rest_pattern`, `restricted_visibility`, `item_order`, `item_spacing`, `fn_spacing`, `em_dash`, `emoji`, `forbidden_word`, `forbidden_pattern`, `json_macro`, `library_subscriber`, `path_attr`, `module_shape`, `matches_macro`, `enum_is`, `system_time_now`, `regex_use` and `direct_rng`. Of the manifest rules, `member_version` (keyed by dependency), `patch_version` (keyed by dependency) and `feature_flags` (keyed by the `[features]` table or an optional dependency's name) do. Syntax errors and the exemption rules never do, so an exemption cannot hide itself.",
+        "Every rule with findings in Rust source accepts an exemption on the node that holds the finding: `rest_pattern`, `restricted_visibility`, `item_order`, `item_spacing`, `fn_spacing`, `em_dash`, `emoji`, `forbidden_word`, `forbidden_pattern`, `json_macro`, `library_subscriber`, `path_attr`, `module_shape`, `matches_macro`, `enum_is`, `enum_peel`, `hand_rolled_match`, `boolean_state_pairs`, `system_time_now`, `regex_use` and `direct_rng`. Of the manifest rules, `member_version` (keyed by dependency), `patch_version` (keyed by dependency) and `feature_flags` (keyed by the `[features]` table or an optional dependency's name) do. Syntax errors and the exemption rules never do, so an exemption cannot hide itself.",
         "Comment rule findings in Cargo.toml, samlinter.toml and README files cannot be exempted: no attribute can sit there. Neither can a Rust comment that belongs to no node.",
     ],
     fix: &[

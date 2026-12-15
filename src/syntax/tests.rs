@@ -1,4 +1,4 @@
-use super::{DROP_THREAD_DEPTH, Depth, ModuleBody, module_body, module_items, parse, unraw};
+use super::{DROP_THREAD_DEPTH, Depth, ModuleBody, enums, module_body, module_items, parse, unraw};
 use ra_ap_syntax::{
     AstNode, Edition, ast,
     ast::{HasModuleItem, HasName},
@@ -65,4 +65,11 @@ fn module_items_filter_the_rest() {
         })
         .collect();
     assert_eq!(names, vec!["a"]);
+}
+
+/// `enums`: an enum whose variant list the parser could not build is not indexed.
+#[test]
+fn an_unparseable_variant_list_is_not_indexed() {
+    let (file, _) = parse("enum X;\n", Edition::Edition2024);
+    assert_eq!(enums(file.items()), Vec::<(String, usize)>::new());
 }

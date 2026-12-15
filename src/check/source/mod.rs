@@ -1,6 +1,9 @@
 mod banned;
+mod boolean_state_pairs;
 mod discarded_result;
+mod enum_peel;
 mod exemption;
+mod hand_rolled_match;
 mod json_macro;
 mod layout;
 mod module_shape;
@@ -13,12 +16,11 @@ use super::prose::{self, Piece};
 use crate::config::Config;
 use crate::finding::{BOM, Finding, Hit, Rule, positions};
 use crate::syntax::{has_test_attribute, is_test_gated};
-use crate::workspace::{FileKind, TestCode, TextFile};
+use crate::workspace::{Enums, FileKind, TestCode, TextFile};
 use ra_ap_syntax::ast::CommentShape;
 use ra_ap_syntax::{
     AstNode, AstToken, Edition, NodeOrToken, SyntaxError, SyntaxNode, WalkEvent, ast,
 };
-use std::path::Path;
 pub use subscriber::{Gate, Installs};
 
 pub fn check(
@@ -28,11 +30,36 @@ pub fn check(
     installs: Installs,
     kind: FileKind,
     testness: TestCode,
+    enums: &Enums,
 ) -> Vec<Finding> {
     let text = rustc_input(&file.text);
 
     let hits = match parse(&text, edition) {
-        Ok(tree) => lint(&tree, &text, config, installs, kind, testness, &file.shown),
+        // `text` is the source `tree` was parsed from; the rules read `root` once.
+        Ok(tree) => {
+            let root = tree.syntax();
+            let hits = patterns::check(root)
+                .chain(banned::check(root))
+                .chain(visibility::check(root))
+                .chain(path_attr::check(root))
+                .chain(module_shape::check(&tree, kind, &file.shown))
+                .chain(layout::check(&tree))
+                .chain(comment_hits(root, &text, config))
+                .chain(subscriber::check(root, installs, testness))
+                .chain(json_macro::check(root, testness))
+                .chain(discarded_result::check(root, &text, testness))
+                .chain(gated(config.ban_enum_peel, || {
+                    enum_peel::check(root, enums, testness)
+                }))
+                .chain(gated(config.ban_hand_rolled_match, || {
+                    hand_rolled_match::check(root, testness)
+                }))
+                .chain(gated(config.ban_boolean_state_pairs, || {
+                    boolean_state_pairs::check(root, testness)
+                }))
+                .collect();
+            exemption::apply(root, hits)
+        }
         Err(errors) => errors
             .iter()
             .map(|error| {
@@ -52,6 +79,11 @@ pub fn check(
         .collect()
 }
 
+/// The rule's findings when its `ban-*` switch in samlinter.toml is on, none when off.
+fn gated(gate: bool, rule: impl FnOnce() -> Vec<Hit>) -> Vec<Hit> {
+    if gate { rule() } else { Vec::new() }
+}
+
 /// - The text rustc lexes: a leading byte order mark dropped, CRLF line endings read as LF.
 /// - Positions computed on it match rustc's lines and columns.
 fn rustc_input(text: &str) -> String {
@@ -66,31 +98,6 @@ fn parse(text: &str, edition: Edition) -> Result<ast::SourceFile, Vec<SyntaxErro
     } else {
         Err(errors)
     }
-}
-
-/// `text` is the source `tree` was parsed from; `shown` is where output shows the file.
-fn lint(
-    tree: &ast::SourceFile,
-    text: &str,
-    config: &Config,
-    installs: Installs,
-    kind: FileKind,
-    testness: TestCode,
-    shown: &Path,
-) -> Vec<Hit> {
-    let root = tree.syntax();
-    let hits = patterns::check(root)
-        .chain(banned::check(root))
-        .chain(visibility::check(root))
-        .chain(path_attr::check(root))
-        .chain(module_shape::check(tree, kind, shown))
-        .chain(layout::check(tree))
-        .chain(comment_hits(root, text, config))
-        .chain(subscriber::check(root, installs, testness))
-        .chain(json_macro::check(root, testness))
-        .chain(discarded_result::check(root, text, testness))
-        .collect();
-    exemption::apply(root, hits)
 }
 
 /// - Plain and doc comment tokens alike, also inside macro bodies, where doc comments stay

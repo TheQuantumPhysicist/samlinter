@@ -1,7 +1,7 @@
 use super::super::{hits, render};
 use super::check;
 use crate::config::Config;
-use crate::workspace::TestCode;
+use crate::workspace::{Enums, TestCode};
 use ra_ap_syntax::{AstNode, Edition};
 use rstest::rstest;
 
@@ -90,6 +90,9 @@ fn exempted_with_an_expect_on_the_function() {
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: Vec::new(),
     };
     let file = super::super::super::text_file(
@@ -103,6 +106,7 @@ fn exempted_with_an_expect_on_the_function() {
         super::super::Installs::Allowed,
         super::super::FileKind::ModRs,
         TestCode::NotTest,
+        &Enums::default(),
     );
     assert!(findings.is_empty(), "{findings:?}");
 }

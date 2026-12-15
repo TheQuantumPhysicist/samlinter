@@ -3,7 +3,7 @@
 Fails the build on Rust workspace conventions that the compiler and clippy cannot check.
 It parses the Rust sources, `Cargo.toml` and `README.md` of every package in a Cargo
 workspace and prints each violation.
-No finding is a mere warning and there are no rule switches: any finding fails the run.
+A finding fails the run; there are no severities.
 
 ## Run
 
@@ -13,11 +13,17 @@ cargo install samlinter --locked            # from crates.io
 samlinter                                   # anywhere inside the workspace
 samlinter --manifest-path path/to/Cargo.toml
 samlinter --directory path/to/other/workspace
+samlinter --config-help [<key>]             # every samlinter.toml key, with examples
+samlinter --generate-config [<path>]        # write a starter samlinter.toml, never overwrite
+samlinter --validate-config [<path>]        # check one samlinter.toml, no workspace needed
 ```
 
 - Needs `cargo` on `PATH`: the workspace layout and each package's dependencies come from
   `cargo metadata`.
 - Needs `samlinter.toml` at the workspace root (see Configuration).
+- `ban-enum-peel`, `ban-hand-rolled-match` and `ban-boolean-state-pairs` are required keys: a
+  `samlinter.toml` written before they existed fails on upgrade with a missing-field error
+  naming the key.
 - Always checks the whole workspace with the root's `samlinter.toml`, also when run from a
   member directory or given a member's `Cargo.toml`.
 - `--directory DIR` runs as if the working directory were DIR, for this run only: a relative
@@ -130,6 +136,9 @@ Rust sources are found the way the compiler finds them, not by listing directori
 | `direct_rng` | direct randomness: `thread_rng()`, `random()`, an RNG type (`OsRng`, `StdRng`, `SmallRng`, `ChaChaRng`), `from_entropy` or `seed_from_u64` |
 | `json_macro` | a `json!` macro invocation with a non-empty argument in non-test code, see below |
 | `discarded_result` | a `let _ = ..;` with no comment stating why the discard is safe on its line or the one above |
+| `enum_peel` | an `if let` with no else block, or a match with a wildcard arm, peeling cases off an enum of three or more variants declared in the workspace |
+| `hand_rolled_match` | a chain of two or more if-lets where every scrutinee's source text is identical |
+| `boolean_state_pairs` | a struct with two or more fields, every one named `is_*` or `has_*` and typed `bool` |
 
 - `rest_pattern`: also on the left of a destructuring assignment, such as `(a, ..) = t;` or
   `(..) = t;`.
@@ -292,7 +301,8 @@ take about 5 s in a debug build.
 ## Configuration
 
 `samlinter.toml` sits at the workspace root. Every key but `exclude` and `forbidden-patterns`
-is required; unknown keys are an error.
+is required; an unknown key is a warning on stderr and is ignored, so a typo announces
+itself on every run without failing it.
 
 ```toml
 forbidden-words = ["NOTES.md", "it is worth noting"]
@@ -332,6 +342,18 @@ exclude = ["src/generated", "build/bindings.rs"]
   samlinter cannot inspect cannot be shown to carry none. The finding prints with the
   reason: a slow test is something to investigate and fix or split, and raising the
   timeout keeps it slow while every run pays for it.
+- `ban-enum-peel`: whether the rule `enum_peel` runs. When `true`, an `if let` with no else
+  block, or a match with a wildcard arm (`_`, no guard) whose other arms name an enum of
+  three or more variants declared in the workspace and leave at least one unhandled, is a
+  finding at the peeled site. samlinter indexes every enum the module walk parses, by
+  name; an enum under `exclude` is not indexed, and a pattern naming nothing in the index
+  is never guessed into one.
+- `ban-hand-rolled-match`: whether the rule `hand_rolled_match` runs. When `true`, a chain
+  of two or more if-lets where every scrutinee's source text is identical is a finding at
+  the chain head.
+- `ban-boolean-state-pairs`: whether the rule `boolean_state_pairs` runs. When `true`, a
+  struct with two or more fields, every one named `is_*` or `has_*` and typed `bool`, is a
+  finding at the `struct` keyword.
 - `exclude`: optional, default empty. Files and directories every rule is silenced for; it is
   for generated code, never for silencing a finding in code people write.
   - Each entry is a path relative to the workspace root, written with `/`, naming a file or
@@ -347,7 +369,8 @@ exclude = ["src/generated", "build/bindings.rs"]
     findings are dropped.
   - Files outside the workspace root are never covered.
 
-Nothing in the file disables a rule.
+The `ban-*` switches are the only rule switches the file sets, one per rule; there are no
+severities, and `exclude` silences paths, never rules.
 
 ## Exemptions
 
@@ -355,9 +378,10 @@ Every exemption needs a reason, and is written in the kind of file its findings 
 
 - Rust: every rule with findings in Rust source, `rest_pattern`, `restricted_visibility`,
   `item_order`, `item_spacing`, `fn_spacing`, `em_dash`, `emoji`, `forbidden_word`,
-  `forbidden_pattern`, `json_macro`, `library_subscriber`, `path_attr`, `module_shape`, `matches_macro`, `enum_is`,
-  `system_time_now`, `regex_use` and `direct_rng`, on the node that holds the finding. A comment that belongs to no node
-  cannot be exempted (see below).
+  `forbidden_pattern`, `json_macro`, `library_subscriber`, `path_attr`, `module_shape`,
+  `matches_macro`, `enum_is`, `enum_peel`, `hand_rolled_match`, `boolean_state_pairs`,
+  `system_time_now`, `regex_use` and `direct_rng`, on the node that holds the finding. A
+  comment that belongs to no node cannot be exempted (see below).
 - A member `Cargo.toml`: `member_version`.
 - A package `Cargo.toml`, a member's or the root package's, or the root's
   `[workspace.metadata]` (a virtual root has no `[package]` table): `patch_version` and

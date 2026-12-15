@@ -1,16 +1,20 @@
 mod check;
 mod cli;
 mod config;
+mod config_help;
 mod finding;
+mod generate_config;
 mod report;
 mod syntax;
+mod validate_config;
 mod workspace;
 
 use anyhow::{Context, Result, anyhow};
 use cli::Command;
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 
@@ -25,6 +29,9 @@ use std::thread;
 /// - Plan: either bound nesting before parsing and report the file as an error, or move to a
 ///   parser release that frees trees without recursion on a default-stack thread.
 const STACK_SIZE: usize = 256 * 1024 * 1024;
+
+/// The config path the single-file commands (`--generate-config`, `--validate-config`) default to.
+const DEFAULT_CONFIG_PATH: &str = "samlinter.toml";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Outcome {
@@ -51,6 +58,15 @@ fn tell(message: &str, code: ExitCode) -> ExitCode {
     }
 }
 
+/// Writes each warning as `samlinter: warning: <warning>` on stderr; a write that fails is
+/// an error, like any other output.
+fn warn(warnings: impl IntoIterator<Item = impl Display>) -> Result<()> {
+    let mut stderr = io::stderr().lock();
+    warnings.into_iter().try_for_each(|warning| {
+        writeln!(stderr, "samlinter: warning: {warning}").context("cannot write to stderr")
+    })
+}
+
 /// A thread that fails to start or panics is an error.
 fn run_on_stack(
     size: usize,
@@ -73,6 +89,24 @@ fn execute(command: Command) -> Result<Outcome> {
             directory,
         } => lint(manifest_path.as_deref(), directory.as_deref()),
         Command::Help => print(cli::HELP).map(|()| Outcome::Clean),
+        Command::ConfigHelp(key) => {
+            let text = match key.as_deref() {
+                None => config_help::overview(),
+                Some(key) => config_help::detail(key)?,
+            };
+            print(&text).map(|()| Outcome::Clean)
+        }
+        Command::GenerateConfig(path) => {
+            let path = path.unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+            let message = generate_config::run(&path)?;
+            print(&message).map(|()| Outcome::Clean)
+        }
+        Command::ValidateConfig(path) => {
+            let path = path.unwrap_or_else(|| PathBuf::from(DEFAULT_CONFIG_PATH));
+            let (message, warnings) = validate_config::run(&path)?;
+            warn(warnings)?;
+            print(&message).map(|()| Outcome::Clean)
+        }
         Command::Version => {
             print(&format!("samlinter {}\n", env!("CARGO_PKG_VERSION"))).map(|()| Outcome::Clean)
         }
@@ -83,10 +117,7 @@ fn execute(command: Command) -> Result<Outcome> {
 /// - A warning that cannot be written is an error, like any other output.
 fn lint(manifest_path: Option<&Path>, directory: Option<&Path>) -> Result<Outcome> {
     let workspace = workspace::load(manifest_path, directory)?;
-    workspace.warnings.iter().try_for_each(|warning| {
-        writeln!(io::stderr().lock(), "samlinter: warning: {warning}")
-            .context("cannot write to stderr")
-    })?;
+    warn(workspace.warnings.iter())?;
 
     let findings = check::run(&workspace)?;
     print(&report::render(&findings))?;
@@ -102,5 +133,7 @@ fn print(text: &str) -> Result<()> {
         .context("cannot write to stdout")
 }
 
+#[cfg(test)]
+mod test_nonce;
 #[cfg(test)]
 mod tests;

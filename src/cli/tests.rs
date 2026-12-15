@@ -47,6 +47,25 @@ fn non_utf8() -> OsString {
 )]
 #[case::help(&["--help"], Command::Help)]
 #[case::short_help(&["-h"], Command::Help)]
+#[case::config_help(&["--config-help"], Command::ConfigHelp(None))]
+#[case::config_help_with_key(
+    &["--config-help", "ban-enum-peel"],
+    Command::ConfigHelp(Some("ban-enum-peel".into()))
+)]
+#[case::config_help_with_flag_spelled_key(
+    &["--config-help", "--help"],
+    Command::ConfigHelp(Some("--help".into()))
+)]
+#[case::generate_config(&["--generate-config"], Command::GenerateConfig(None))]
+#[case::generate_config_with_path(
+    &["--generate-config", "elsewhere/samlinter.toml"],
+    Command::GenerateConfig(Some(PathBuf::from("elsewhere/samlinter.toml")))
+)]
+#[case::validate_config(&["--validate-config"], Command::ValidateConfig(None))]
+#[case::validate_config_with_path(
+    &["--validate-config", "other/samlinter.toml"],
+    Command::ValidateConfig(Some(PathBuf::from("other/samlinter.toml")))
+)]
 #[case::flag_spelled_path(
     &["--manifest-path", "-h"],
     Command::Check { manifest_path: Some(PathBuf::from("-h")), directory: None }
@@ -62,6 +81,9 @@ fn accepts_documented_arguments(#[case] arguments: &[&str], #[case] expected: Co
 #[case::check("  samlinter [--manifest-path <Cargo.toml>] [--directory <DIR>]\n")]
 #[case::help("  samlinter --help | -h\n")]
 #[case::version("  samlinter --version | -V\n")]
+#[case::config_help("  samlinter --config-help [<key>]\n")]
+#[case::generate_config("  samlinter --generate-config [<path>]\n")]
+#[case::validate_config("  samlinter --validate-config [<path>]\n")]
 fn help_shows_every_accepted_form(#[case] usage: &str) {
     assert!(HELP.contains(usage), "{HELP}");
 }
@@ -91,6 +113,24 @@ fn keeps_a_non_utf8_directory() {
 }
 
 #[test]
+fn keeps_a_non_utf8_generate_config_path() {
+    let arguments = [OsString::from("--generate-config"), non_utf8()];
+    assert_eq!(
+        parse(arguments.into_iter()).unwrap(),
+        Command::GenerateConfig(Some(PathBuf::from(non_utf8())))
+    );
+}
+
+#[test]
+fn keeps_a_non_utf8_validate_config_path() {
+    let arguments = [OsString::from("--validate-config"), non_utf8()];
+    assert_eq!(
+        parse(arguments.into_iter()).unwrap(),
+        Command::ValidateConfig(Some(PathBuf::from(non_utf8())))
+    );
+}
+
+#[test]
 fn help_says_how_paths_show() {
     assert!(
         HELP.contains(
@@ -114,6 +154,18 @@ fn help_says_how_paths_show() {
 #[case::manifest_path_with_equals(&["--manifest-path=x"], r#"["--manifest-path=x"]"#)]
 #[case::two_manifest_paths(&["--manifest-path", "a", "b"], r#"["--manifest-path", "a", "b"]"#)]
 #[case::version_with_argument(&["--version", "x"], r#"["--version", "x"]"#)]
+#[case::config_help_with_two_arguments(
+    &["--config-help", "a", "b"],
+    r#"["--config-help", "a", "b"]"#
+)]
+#[case::generate_config_with_two_arguments(
+    &["--generate-config", "a", "b"],
+    r#"["--generate-config", "a", "b"]"#
+)]
+#[case::validate_config_with_two_arguments(
+    &["--validate-config", "a", "b"],
+    r#"["--validate-config", "a", "b"]"#
+)]
 fn rejects_other_arguments(#[case] arguments: &[&str], #[case] shown: &str) {
     assert_eq!(
         parse(owned(arguments)).unwrap_err().to_string(),
@@ -133,5 +185,18 @@ fn rejects_a_non_utf8_flag() {
     assert_eq!(
         parse([non_utf8()].into_iter()).unwrap_err().to_string(),
         format!("unexpected arguments {NON_UTF8_SHOWN}; run `samlinter --help`")
+    );
+}
+
+#[test]
+fn rejects_a_non_utf8_config_help_key() {
+    let arguments = [OsString::from("--config-help"), non_utf8()];
+    let element = NON_UTF8_SHOWN
+        .strip_prefix('[')
+        .and_then(|shown| shown.strip_suffix(']'))
+        .expect("the shown list is one bracketed element");
+    assert_eq!(
+        parse(arguments.into_iter()).unwrap_err().to_string(),
+        format!("unexpected arguments [\"--config-help\", {element}]; run `samlinter --help`")
     );
 }

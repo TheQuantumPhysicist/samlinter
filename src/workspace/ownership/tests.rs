@@ -139,6 +139,7 @@ fn reached() -> ByManifest {
             metadata,
             manifest: Looked::Neither,
             sources,
+            enums: crate::workspace::Enums::default(),
         };
         (PathBuf::from(manifest), package)
     };

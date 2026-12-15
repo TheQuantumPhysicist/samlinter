@@ -1,7 +1,7 @@
 use super::super::{hits, render};
 use super::check;
 use crate::config::Config;
-use crate::workspace::TestCode;
+use crate::workspace::{Enums, TestCode};
 use ra_ap_syntax::{AstNode, Edition};
 use rstest::rstest;
 
@@ -104,6 +104,9 @@ fn an_expect_does_not_lift_it() {
         forbidden_patterns: Vec::new(),
         banned_files: Vec::new(),
         ban_nextest_slow_timeout: false,
+        ban_enum_peel: false,
+        ban_hand_rolled_match: false,
+        ban_boolean_state_pairs: false,
         subscriber_crates: Vec::new(),
     };
     let text = "#[cfg_attr(samlinter, expect(discarded_result, reason = \"why\"))]\nfn f() {\n    let _ = g();\n}\n";
@@ -115,6 +118,7 @@ fn an_expect_does_not_lift_it() {
         super::super::Installs::Allowed,
         super::super::FileKind::ModRs,
         TestCode::NotTest,
+        &Enums::default(),
     )
     .iter()
     .map(ToString::to_string)

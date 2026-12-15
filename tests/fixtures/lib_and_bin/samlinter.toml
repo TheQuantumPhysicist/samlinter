@@ -1,5 +1,8 @@
 forbidden-words = []
 banned-files = []
 ban-nextest-slow-timeout = true
+ban-enum-peel = false
+ban-hand-rolled-match = false
+ban-boolean-state-pairs = false
 forbidden-words-insensitive = []
 subscriber-crates = ["tracing-subscriber"]

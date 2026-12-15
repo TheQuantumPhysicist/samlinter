@@ -6,7 +6,7 @@ pub use cfg::{
 };
 use ra_ap_syntax::{
     AstNode, Edition, SyntaxError, SyntaxNode, SyntaxToken, WalkEvent,
-    ast::{self, HasAttrs},
+    ast::{self, HasAttrs, HasModuleItem, HasName},
 };
 
 /// - Tree depth up to which `ra_ap_syntax`'s own drop thread frees a tree safely.
@@ -82,6 +82,51 @@ pub fn shown_path(path: &ast::Path) -> String {
         .map(|name| name.text().to_string())
         .collect::<Vec<_>>()
         .join("::")
+}
+
+/// - Every `enum` item among `items`, the inline modules among them recursed, as one
+///   `(name, variant count)` pair per enum, the name unraw'd.
+/// - An enum whose variant list the parser could not build is not indexed: the file's
+///   syntax errors are reported, and its code is never linted.
+/// - Shared by the module walk, which folds the workspace enum index from these while it
+///   parses every file anyway.
+/// - Exhaustive on purpose: a new `ast::Item` variant forces a decision here.
+pub fn enums(items: impl Iterator<Item = ast::Item>) -> Vec<(String, usize)> {
+    items
+        .flat_map(|item| match item {
+            ast::Item::Enum(enumeration) => {
+                match (enumeration.name(), enumeration.variant_list()) {
+                    (Some(name), Some(list)) => {
+                        vec![(unraw(name.text()).to_owned(), list.variants().count())]
+                    }
+                    // No name, or the variant list the parser could not build: the
+                    // file's syntax errors are reported and its code is never linted.
+                    (Some(_) | None, None) | (None, Some(_)) => Vec::new(),
+                }
+            }
+            ast::Item::Module(module) => match module_body(&module) {
+                Some(ModuleBody::Inline(list)) => enums(list.items()),
+                // An out-of-line module holds no items, and `None` is the file-level
+                // syntax error the file is reported for instead.
+                Some(ModuleBody::OutOfLine) | None => Vec::new(),
+            },
+            ast::Item::AsmExpr(_)
+            | ast::Item::Const(_)
+            | ast::Item::ExternBlock(_)
+            | ast::Item::ExternCrate(_)
+            | ast::Item::Fn(_)
+            | ast::Item::Impl(_)
+            | ast::Item::MacroCall(_)
+            | ast::Item::MacroDef(_)
+            | ast::Item::MacroRules(_)
+            | ast::Item::Static(_)
+            | ast::Item::Struct(_)
+            | ast::Item::Trait(_)
+            | ast::Item::TypeAlias(_)
+            | ast::Item::Union(_)
+            | ast::Item::Use(_) => Vec::new(),
+        })
+        .collect()
 }
 
 /// - The `mod` items among `items`, the one module-item filter.

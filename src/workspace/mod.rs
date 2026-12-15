@@ -1,3 +1,4 @@
+mod enums;
 mod exclude;
 mod lookup;
 mod modules;
@@ -6,9 +7,10 @@ mod ownership;
 use crate::config::{BannedFile, Config, Settings};
 use anyhow::{Context, Result, anyhow, bail};
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, TargetKind};
+pub use enums::Enums;
 pub use lookup::Excluded;
 use lookup::{Disk, FileAt, Files, Looked, lexical, look, relative};
-use modules::{Candidate, Declaration, Directory, RouteCode};
+use modules::{Candidate, Declaration, Directory, Parsed, RouteCode};
 pub use modules::{FileKind, TestCode};
 use ownership::owned_sources;
 use ra_ap_syntax::Edition;
@@ -171,6 +173,9 @@ pub struct Workspace {
     /// `.config/nextest.toml` at the workspace root, nextest's only config location, when
     /// it carries a `slow-timeout` key at any depth; absent or clean is `None`.
     pub nextest_slow_timeout: Option<PathBuf>,
+    /// Every enum the walked files declare, by name and variant count, the `enum_peel`
+    /// rule's index. Excluded files are never read, so they are not indexed.
+    pub enums: Enums,
     /// The workspace root, absolute and lexically normalized.
     pub root_dir: PathBuf,
     /// The modules and cargo paths samlinter does not follow, sorted, each once.
@@ -194,6 +199,22 @@ pub enum Warning {
     Module { file: PathBuf, line: usize },
     /// A target root or manifest `cargo metadata` reports, as cargo writes it.
     Cargo { path: PathBuf },
+    /// A top-level `samlinter.toml` key no rule reads, by the config file and the key.
+    UnknownConfigKey { file: PathBuf, key: String },
+}
+
+impl Warning {
+    /// The warnings for the top-level `samlinter.toml` keys no rule reads, by the config
+    /// file they were read from, as output shows it. The one constructor: the display
+    /// text stays in the `Display` impl.
+    pub fn unknown_config_keys(file: &Path, keys: Vec<String>) -> Vec<Self> {
+        keys.into_iter()
+            .map(|key| Self::UnknownConfigKey {
+                file: file.to_owned(),
+                key,
+            })
+            .collect()
+    }
 }
 
 impl fmt::Display for Warning {
@@ -208,6 +229,11 @@ impl fmt::Display for Warning {
                 formatter,
                 "{}: climbs above the symlinked workspace root; not followed",
                 path.display()
+            ),
+            Self::UnknownConfigKey { file, key } => write!(
+                formatter,
+                "{}: unknown key `{key}`; it is ignored",
+                file.display()
             ),
         }
     }
@@ -264,6 +290,8 @@ type Sources = BTreeMap<Route, Source>;
 struct Tree {
     sources: Sources,
     warnings: BTreeSet<Warning>,
+    /// Every enum the walked files declare, for the workspace enum index.
+    enums: Enums,
 }
 
 impl Tree {
@@ -283,6 +311,8 @@ struct Reached {
     manifest: Looked,
     /// The source files it reaches.
     sources: Vec<Source>,
+    /// Every enum its walked files declare, for the workspace enum index.
+    enums: Enums,
 }
 
 /// One package once ownership is decided, before it becomes a `Package`.
@@ -394,14 +424,23 @@ fn assemble(
     let root_dir = &lexical(workspace_root);
     let config = config(files, root_dir)?;
     let invalid = || format!("invalid {}", config.shown.display());
-    let Settings {
-        config: settings,
-        exclude,
-    } = Settings::parse(&config.text).with_context(invalid)?;
+    let (settings, exclude, unknown_keys) = Settings::parse(&config.text)
+        .with_context(invalid)
+        .map(|(settings, unknown)| {
+            let unknown_keys = Warning::unknown_config_keys(&config.shown, unknown);
+            let Settings {
+                config: settings,
+                exclude,
+            } = settings;
+            (settings, exclude, unknown_keys)
+        })?;
     let excluded = exclude::resolve(files, root_dir, &exclude).with_context(invalid)?;
 
     let (reached, warnings) = packages.into_iter().try_fold(
-        (Vec::new(), BTreeSet::new()),
+        (
+            Vec::new(),
+            unknown_keys.into_iter().collect::<BTreeSet<Warning>>(),
+        ),
         |(reached, warnings): (Vec<Reached>, BTreeSet<Warning>), package| {
             Ok::<_, anyhow::Error>(
                 match reached_sources(files, root_dir, &excluded, package)? {
@@ -419,7 +458,14 @@ fn assemble(
             )
         },
     )?;
-    let reached = by_manifest(root_dir, reached)?;
+    let mut reached = by_manifest(root_dir, reached)?;
+
+    // The enums of every walked file, collected before ownership consumes the walked
+    // packages: the index the `enum_peel` rule reads.
+    let mut walk_enums = Enums::default();
+    for package in reached.values_mut() {
+        walk_enums.collect(std::mem::take(&mut package.enums));
+    }
 
     let packages = owned_sources(reached)
         .into_iter()
@@ -450,6 +496,7 @@ fn assemble(
         excluded,
         banned_files,
         nextest_slow_timeout,
+        enums: walk_enums,
         root_dir: root_dir.clone(),
         warnings: warnings.into_iter().collect(),
     })
@@ -478,7 +525,11 @@ fn reached_sources(
         })),
         manifest
         @ (Looked::File(_) | Looked::Directory(_) | Looked::Neither | Looked::Excluded) => {
-            let tree = package
+            let Tree {
+                sources,
+                warnings: tree_warnings,
+                enums,
+            } = package
                 .targets
                 .iter()
                 .try_fold(Tree::default(), |tree, target| {
@@ -488,9 +539,10 @@ fn reached_sources(
                 package: Reached {
                     metadata: package,
                     manifest,
-                    sources: one_per_file(tree.sources),
+                    sources: one_per_file(sources),
+                    enums,
                 },
-                warnings: tree.warnings,
+                warnings: tree_warnings,
             })
         }
     }
@@ -658,6 +710,7 @@ fn module_tree(
     let Tree {
         mut sources,
         warnings,
+        mut enums,
     } = tree;
     let Child { file, kind, code } = child;
     let children = match sources.entry(Route::of(root_dir, file.path(), kind)?) {
@@ -705,22 +758,27 @@ fn module_tree(
         }
     };
 
+    enums.collect(children.enums);
     let tree = Tree {
         sources,
         warnings: warnings.into_iter().chain(children.warnings).collect(),
+        enums,
     };
     children.found.into_iter().try_fold(tree, |tree, child| {
         module_tree(files, root_dir, edition, excluded, tree, child)
     })
 }
 
-/// What the `mod` declarations of one file lead to.
+/// What one walked file yields: the files its `mod` declarations lead to, the declarations
+/// that climb out of a symlinked root, and every enum it declares for the enum index.
 #[derive(Default)]
 struct Children {
     /// Every existing candidate of each declaration.
     found: Vec<Child>,
     /// The declarations with a candidate climbing out of a symlinked root.
     warnings: Vec<Warning>,
+    /// Every enum the file declares, for the workspace enum index.
+    enums: Enums,
 }
 
 impl Children {
@@ -749,6 +807,7 @@ impl Children {
             Resolution::Found(found) => Ok(Self {
                 found: self.found.into_iter().chain(found).collect(),
                 warnings: self.warnings,
+                enums: self.enums,
             }),
             Resolution::AboveLinkedRoot(found) => Ok(Self {
                 found: self.found.into_iter().chain(found).collect(),
@@ -760,6 +819,7 @@ impl Children {
                         line: declaration.line,
                     }])
                     .collect(),
+                enums: self.enums,
             }),
         }
     }
@@ -777,22 +837,30 @@ fn child_files(
     code: RouteCode,
 ) -> Result<Children> {
     let shown = &source.shown;
-    let declarations = modules::declarations(&source.text, edition).map_err(|bad| {
+    let Parsed {
+        declarations,
+        enums,
+    } = modules::parsed(&source.text, edition);
+    let declarations = declarations.map_err(|bad| {
         anyhow!(
             "{}:{}: `path` attribute value is not a valid string literal",
             shown.display(),
             bad.line
         )
     })?;
-
-    declarations
-        .iter()
-        .try_fold(Children::default(), |children, declaration| {
+    let children = declarations.iter().try_fold(
+        Children {
+            enums: Enums::of(enums),
+            ..Children::default()
+        },
+        |children, declaration| {
             let resolution = look_up(files, root_dir, excluded, route, declaration, code)?
                 .into_iter()
                 .fold(Resolution::Missing(Vec::new()), Resolution::with);
             children.with(root_dir, shown, declaration, resolution)
-        })
+        },
+    )?;
+    Ok(children)
 }
 
 /// A file a target or a `mod` declaration names, found by `look`.
@@ -1030,9 +1098,10 @@ fn banned_files(
     for dir in dirs {
         for name in names {
             let written = dir.join(name.as_str());
-            if let Looked::File(file) = look(files, root_dir, &Excluded::default(), &written)? {
-                found.insert(relative(root_dir, file.path()));
-            }
+            let Looked::File(file) = look(files, root_dir, &Excluded::default(), &written)? else {
+                continue;
+            };
+            found.insert(relative(root_dir, file.path()));
         }
     }
     Ok(found.into_iter().collect())

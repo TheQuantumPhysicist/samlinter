@@ -1,12 +1,13 @@
 # - Workspace facts samlinter cannot derive from `cargo metadata`.
-# - Every key but `exclude` and `forbidden-patterns` is required; unknown keys are an
-#   error, so a typo cannot silently skip a check.
-# - No rule switches or severities: every finding fails the run.
+# - Every key but `exclude` and `forbidden-patterns` is required; an unknown key is a
+#   warning and is ignored, so a typo announces itself on every run without failing it.
+# - The `ban-*` switches below say which rules run; a finding fails the run; there are no severities.
 # - Exemptions live at the violation, never here:
 #   - Rust, every rule with findings in Rust source: rest_pattern, restricted_visibility,
 #     item_order, item_spacing, fn_spacing, em_dash, emoji, forbidden_word,
 #     forbidden_pattern, json_macro, library_subscriber, path_attr, module_shape,
-#     matches_macro, enum_is, system_time_now, regex_use, direct_rng:
+#     matches_macro, enum_is, enum_peel, hand_rolled_match, boolean_state_pairs,
+#     system_time_now, regex_use, direct_rng:
 #     #[cfg_attr(samlinter, expect(<rule>, reason = "<why>"))]
 #   - Cargo.toml: [package.metadata.samlinter.expect.member_version] with <dependency> = "<why>",
 #     [package.metadata.samlinter.expect.patch_version] (or the root's
@@ -63,6 +64,25 @@ banned-files = ["rust-toolchain", "rust-toolchain.toml"]
 # - A slow test is a finding to investigate and fix or split, never a wait to extend:
 #   raising the timeout keeps the test slow while every run pays for it.
 ban-nextest-slow-timeout = true
+
+# - Whether the rule `enum_peel` runs: an `if let` with no else block, or a match with a
+#   wildcard arm, that peels cases off an enum of three or more variants declared in the
+#   workspace is a finding at the peeled site.
+# - A peel hands the remaining variants to whatever follows: adding a variant compiles
+#   silently, and the states the enum could hold in one place spread across the code.
+ban-enum-peel = true
+
+# - Whether the rule `hand_rolled_match` runs: a chain of two or more if-lets where every
+#   scrutinee's source text is identical is a finding at the chain head.
+# - The chain is a match written as control flow: the compiler cannot see its cases are
+#   exhaustive, so a case added to the scrutinee's type compiles silently.
+ban-hand-rolled-match = true
+
+# - Whether the rule `boolean_state_pairs` runs: a struct with two or more fields, every
+#   one named `is_*` or `has_*` and typed `bool`, is a finding at the `struct` keyword.
+# - The struct permits every bit combination, whether or not a legal state uses it; the
+#   legal states belong in one enum's variants.
+ban-boolean-state-pairs = true
 
 # - Optional: files and directories every rule is silenced for. For generated code only,
 #   never to silence a finding in code people write.

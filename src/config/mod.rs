@@ -7,10 +7,14 @@ use anyhow::{Result, anyhow};
     )
 )]
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::{Component, Path};
 
 /// What the rules read from `samlinter.toml`.
+///
+/// The `ban-*` bools are the on/off switches samlinter.toml sets one per rule, `false`
+/// disabling it: a user-facing format contract, not state to model as an enum.
+#[expect(clippy::struct_excessive_bools, reason = "see above")]
 #[derive(Debug)]
 pub struct Config {
     /// - Words or phrases banned in comments, Rust and TOML, and README files, each with
@@ -30,6 +34,15 @@ pub struct Config {
     /// Whether the `nextest_slow_timeout` rule runs: a `slow-timeout` key in
     /// `.config/nextest.toml` at the workspace root is a finding.
     pub ban_nextest_slow_timeout: bool,
+    /// Whether the `enum_peel` rule runs: an `if let` or a wildcard-armed `match` that
+    /// peels cases off an indexed enum is a finding.
+    pub ban_enum_peel: bool,
+    /// Whether the `hand_rolled_match` rule runs: a chain of if-lets on one identical
+    /// scrutinee is a finding.
+    pub ban_hand_rolled_match: bool,
+    /// Whether the `boolean_state_pairs` rule runs: a struct whose fields are all
+    /// `is_`/`has_` bools, two or more of them, is a finding.
+    pub ban_boolean_state_pairs: bool,
     /// - Crates that install a log subscriber.
     /// - A package without a binary target that lists one as a regular dependency gets its
     ///   library code checked: each install call there (`.init()`, `set_global_default(..)`,
@@ -47,9 +60,11 @@ pub struct Settings {
 }
 
 /// `samlinter.toml` as written: workspace facts samlinter cannot derive; every key but
-/// `exclude` and `forbidden-patterns` is required.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+/// `exclude` and `forbidden-patterns` is required. The four `ban-*` bools are the rule
+/// switches the file sets, `false` disabling one: the format contract, not state to model.
+#[expect(clippy::struct_excessive_bools, reason = "see above")]
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 struct File {
     forbidden_words: Vec<Word>,
     forbidden_words_insensitive: Vec<Word>,
@@ -57,44 +72,84 @@ struct File {
     forbidden_patterns: Vec<Word>,
     banned_files: Vec<BannedFile>,
     ban_nextest_slow_timeout: bool,
+    ban_enum_peel: bool,
+    ban_hand_rolled_match: bool,
+    ban_boolean_state_pairs: bool,
     subscriber_crates: Vec<Word>,
     #[serde(default)]
     exclude: Vec<ExcludeEntry>,
 }
 
+/// Every key `File` knows, in kebab-case: the unknown-key warning diffs the document
+/// against this list.
+const KEYS: &[&str] = &[
+    "forbidden-words",
+    "forbidden-words-insensitive",
+    "forbidden-patterns",
+    "banned-files",
+    "ban-nextest-slow-timeout",
+    "ban-enum-peel",
+    "ban-hand-rolled-match",
+    "ban-boolean-state-pairs",
+    "subscriber-crates",
+    "exclude",
+];
+
 impl Settings {
-    pub fn parse(text: &str) -> Result<Self> {
+    /// - Returns the parsed settings and one warning text per unknown top-level key.
+    /// - An unknown key is ignored, never an error: unsolicited config announces itself
+    ///   on every run instead of failing it.
+    pub fn parse(text: &str) -> Result<(Self, Vec<String>)> {
+        // One parse: the document yields the unknown keys and the deserialization both,
+        // and its raw text keeps the parse errors located.
+        let document = toml_edit::Document::parse(text.to_owned())?;
+        let mut unknown_keys: Vec<String> = document
+            .as_table()
+            .iter()
+            .map(|(key, _)| key.to_string())
+            .filter(|key| !KEYS.contains(&key.as_str()))
+            .collect();
+        unknown_keys.sort();
         let File {
             forbidden_words,
             forbidden_words_insensitive,
             forbidden_patterns,
             banned_files,
             ban_nextest_slow_timeout,
+            ban_enum_peel,
+            ban_hand_rolled_match,
+            ban_boolean_state_pairs,
             subscriber_crates,
             exclude,
-        } = toml_edit::de::from_str(text)?;
+        } = toml_edit::de::from_document(document)?;
         let forbidden_patterns = forbidden_patterns
             .into_iter()
             .map(ForbiddenPattern::compile)
             .collect::<Result<Vec<_>>>()?;
-        Ok(Self {
-            config: Config {
-                forbidden_words: forbidden_words
-                    .into_iter()
-                    .map(|word| listed_word(word, Case::Exact))
-                    .chain(
-                        forbidden_words_insensitive
-                            .into_iter()
-                            .map(|word| listed_word(word, Case::Insensitive)),
-                    )
-                    .collect(),
-                forbidden_patterns,
-                banned_files,
-                ban_nextest_slow_timeout,
-                subscriber_crates,
+        Ok((
+            Self {
+                config: Config {
+                    forbidden_words: forbidden_words
+                        .into_iter()
+                        .map(|word| listed_word(word, Case::Exact))
+                        .chain(
+                            forbidden_words_insensitive
+                                .into_iter()
+                                .map(|word| listed_word(word, Case::Insensitive)),
+                        )
+                        .collect(),
+                    forbidden_patterns,
+                    banned_files,
+                    ban_nextest_slow_timeout,
+                    ban_enum_peel,
+                    ban_hand_rolled_match,
+                    ban_boolean_state_pairs,
+                    subscriber_crates,
+                },
+                exclude,
             },
-            exclude,
-        })
+            unknown_keys,
+        ))
     }
 }
 
@@ -194,7 +249,7 @@ impl Case {
 
 /// - A list entry: non-empty, without surrounding whitespace.
 /// - An empty forbidden word would match everywhere; a padded crate name would never match.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct Word(String);
 
@@ -220,7 +275,7 @@ impl TryFrom<String> for Word {
 ///   workspace root it is relative to.
 /// - Checked when the file parses, so the error quotes the key's line; the disk is checked
 ///   later, by the workspace loader.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct ExcludeEntry(Word);
 
@@ -255,7 +310,7 @@ impl TryFrom<String> for ExcludeEntry {
 /// - A `banned-files` entry: a `Word` that is one plain file name, no directory, no `..`.
 /// - Checked when the file parses, so the error quotes the key's line; the disk is checked
 ///   later, by the workspace loader.
-#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(try_from = "String")]
 pub struct BannedFile(Word);
 

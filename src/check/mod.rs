@@ -6,7 +6,7 @@ mod toml_comments;
 
 use crate::config::Config;
 use crate::finding::{Finding, Rule, Span};
-use crate::workspace::{Package, Readme, Root, Workspace};
+use crate::workspace::{Enums, Package, Readme, Root, Workspace};
 use anyhow::Result;
 use manifest::Role;
 use source::Gate;
@@ -32,11 +32,11 @@ pub fn run(workspace: &Workspace) -> Result<Vec<Finding>> {
         Root::Package(package) => Some(package),
     };
     let gate = Gate::of(root_package.into_iter().chain(&workspace.members), config);
-    let root = root_findings(&workspace.root, config, &gate)?;
+    let root = root_findings(&workspace.root, config, &gate, &workspace.enums)?;
     let members = workspace
         .members
         .iter()
-        .map(|package| member_findings(package, config, &gate))
+        .map(|package| member_findings(package, config, &gate, &workspace.enums))
         .collect::<Result<Vec<_>>>()?;
 
     let findings: BTreeSet<Finding> = root
@@ -64,7 +64,7 @@ pub fn run(workspace: &Workspace) -> Result<Vec<Finding>> {
     Ok(findings.into_iter().collect())
 }
 
-fn root_findings(root: &Root, config: &Config, gate: &Gate) -> Result<Vec<Finding>> {
+fn root_findings(root: &Root, config: &Config, gate: &Gate, enums: &Enums) -> Result<Vec<Finding>> {
     let (manifest, files) = match root {
         Root::Virtual { manifest, readme } => (
             manifest::check(&Role::VirtualRoot(manifest), config)?,
@@ -72,21 +72,26 @@ fn root_findings(root: &Root, config: &Config, gate: &Gate) -> Result<Vec<Findin
         ),
         Root::Package(package) => (
             manifest::check(&Role::RootPackage(package), config)?,
-            package_files(package, config, gate),
+            package_files(package, config, gate, enums),
         ),
     };
     Ok([manifest, files].concat())
 }
 
-fn member_findings(package: &Package, config: &Config, gate: &Gate) -> Result<Vec<Finding>> {
+fn member_findings(
+    package: &Package,
+    config: &Config,
+    gate: &Gate,
+    enums: &Enums,
+) -> Result<Vec<Finding>> {
     Ok([
         manifest::check(&Role::Member(package), config)?,
-        package_files(package, config, gate),
+        package_files(package, config, gate, enums),
     ]
     .concat())
 }
 
-fn package_files(package: &Package, config: &Config, gate: &Gate) -> Vec<Finding> {
+fn package_files(package: &Package, config: &Config, gate: &Gate, enums: &Enums) -> Vec<Finding> {
     let sources = package.sources.iter().flat_map(|source| {
         source::check(
             &source.file,
@@ -95,6 +100,7 @@ fn package_files(package: &Package, config: &Config, gate: &Gate) -> Vec<Finding
             gate.installs(&source.file.path),
             source.kind,
             source.test,
+            enums,
         )
     });
     sources

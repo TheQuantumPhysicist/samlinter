@@ -45,6 +45,8 @@ pub fn owned_sources(reached: ByManifest) -> BTreeMap<PathBuf, Owned> {
             metadata,
             manifest: walked,
             sources,
+            // Collected into the workspace enum index before ownership ran.
+            enums: _,
         } = package;
         let library = library_code(&sources);
         for source in sources {

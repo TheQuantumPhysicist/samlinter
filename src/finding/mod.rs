@@ -26,15 +26,18 @@ use std::str::FromStr;
 pub enum Rule {
     BannedFile,
     BinaryReadme,
+    BooleanStatePairs,
     DiscardedResult,
     DirectRng,
     EmDash,
     Emoji,
     EnumIs,
+    EnumPeel,
     FeatureFlags,
     FnSpacing,
     ForbiddenPattern,
     ForbiddenWord,
+    HandRolledMatch,
     ItemOrder,
     ItemSpacing,
     JsonMacro,
@@ -69,13 +72,16 @@ impl Rule {
     /// - Syntax errors and exemption bookkeeping never are, so an exemption cannot hide itself.
     pub const fn exemptability(self) -> Exemptability {
         match self {
-            Self::DirectRng
+            Self::BooleanStatePairs
+            | Self::DirectRng
             | Self::EmDash
             | Self::Emoji
             | Self::EnumIs
+            | Self::EnumPeel
             | Self::FnSpacing
             | Self::ForbiddenPattern
             | Self::ForbiddenWord
+            | Self::HandRolledMatch
             | Self::ItemOrder
             | Self::ItemSpacing
             | Self::JsonMacro

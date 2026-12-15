@@ -285,16 +285,31 @@ fn open_then(
     }
 }
 
-/// - Every out-of-line `mod` declaration in module item lists, inline modules included.
+/// - One file, parsed once for the module walk: what its module item lists hold.
+/// - Function and macro bodies are not seen, like every module walk.
+pub struct Parsed {
+    /// The out-of-line `mod` declarations; an error when a `path` attribute value is not a
+    /// valid string literal.
+    pub declarations: Result<Vec<Declaration>, BadPath>,
+    /// Every enum the file declares, as `(name, variant count)` pairs, for the enum index.
+    pub enums: Vec<(String, usize)>,
+}
+
+/// - `text` parsed once: the `mod` declarations the walk follows, and every enum the
+///   workspace enum index is folded from.
 /// - Modules inside function bodies and macro bodies are not seen.
-pub fn declarations(text: &str, edition: Edition) -> Result<Vec<Declaration>, BadPath> {
+pub fn parsed(text: &str, edition: Edition) -> Parsed {
     let (tree, _) = crate::syntax::parse(text, edition);
-    in_items(
-        text,
-        crate::syntax::module_items(tree.items()),
-        None,
-        gate_test(is_test_gated(tree.syntax())),
-    )
+    let items: Vec<ast::Item> = tree.items().collect();
+    Parsed {
+        declarations: in_items(
+            text,
+            crate::syntax::module_items(items.iter().cloned()),
+            None,
+            gate_test(is_test_gated(tree.syntax())),
+        ),
+        enums: crate::syntax::enums(items.into_iter()),
+    }
 }
 
 /// - `TestCode::Test` for a test-gated file or module.

@@ -73,6 +73,18 @@ fn finding_renders_path_position_rule_message(#[case] span: Span, #[case] expect
     "module_shape",
     Ok(Exemptability::Source(SourceExemptable(Rule::ModuleShape)))
 )]
+#[case::boolean_state_pairs(
+    "boolean_state_pairs",
+    Ok(Exemptability::Source(SourceExemptable(Rule::BooleanStatePairs)))
+)]
+#[case::enum_peel(
+    "enum_peel",
+    Ok(Exemptability::Source(SourceExemptable(Rule::EnumPeel)))
+)]
+#[case::hand_rolled_match(
+    "hand_rolled_match",
+    Ok(Exemptability::Source(SourceExemptable(Rule::HandRolledMatch)))
+)]
 #[case::not_exemptable("syntax_error", Ok(Exemptability::Never))]
 #[case::unknown("rest_patterns", Err("unknown rule `rest_patterns`"))]
 fn exemptions_name_existing_rules(
@@ -94,14 +106,17 @@ fn exempted_in(rule: Rule) -> &'static str {
 #[rstest]
 #[case::banned_file(Rule::BannedFile, "nowhere")]
 #[case::binary_readme(Rule::BinaryReadme, "nowhere")]
+#[case::boolean_state_pairs(Rule::BooleanStatePairs, "rust")]
 #[case::discarded_result(Rule::DiscardedResult, "nowhere")]
 #[case::direct_rng(Rule::DirectRng, "rust")]
 #[case::em_dash(Rule::EmDash, "rust")]
 #[case::emoji(Rule::Emoji, "rust")]
 #[case::enum_is(Rule::EnumIs, "rust")]
+#[case::enum_peel(Rule::EnumPeel, "rust")]
 #[case::feature_flags(Rule::FeatureFlags, "cargo.toml")]
 #[case::fn_spacing(Rule::FnSpacing, "rust")]
 #[case::forbidden_word(Rule::ForbiddenWord, "rust")]
+#[case::hand_rolled_match(Rule::HandRolledMatch, "rust")]
 #[case::item_order(Rule::ItemOrder, "rust")]
 #[case::item_spacing(Rule::ItemSpacing, "rust")]
 #[case::json_macro(Rule::JsonMacro, "rust")]
