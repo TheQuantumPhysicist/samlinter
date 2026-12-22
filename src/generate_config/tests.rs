@@ -4,7 +4,7 @@ use crate::test_nonce::nonce;
 use std::fs;
 use std::path::PathBuf;
 
-/// The ten keys, pinned here independently: the template must name every one.
+/// The eleven keys, pinned here independently: the template must name every one.
 const KEYS: &[&str] = &[
     "forbidden-words",
     "forbidden-words-insensitive",
@@ -15,6 +15,7 @@ const KEYS: &[&str] = &[
     "ban-enum-peel",
     "ban-hand-rolled-match",
     "ban-boolean-state-pairs",
+    "ban-all-variants-array",
     "exclude",
 ];
 

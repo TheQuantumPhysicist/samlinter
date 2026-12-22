@@ -433,7 +433,7 @@ fn scratch_config(name: &str, logging: Logging) -> [(&'static str, String); 2] {
         (
             "samlinter.toml",
             format!(
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = [{subscribers}]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = [{subscribers}]\n"
             ),
         ),
     ]
@@ -793,7 +793,7 @@ fn excluded_files_are_not_linted() {
         vec![
             (
                 "samlinter.toml",
-                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
+                "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\nexclude = [\"src/generated.rs\"]\n"
                     .to_owned(),
             ),
             ("src/lib.rs", "mod generated;\n".to_owned()),

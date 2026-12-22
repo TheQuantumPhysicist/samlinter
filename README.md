@@ -21,9 +21,9 @@ samlinter --validate-config [<path>]        # check one samlinter.toml, no works
 - Needs `cargo` on `PATH`: the workspace layout and each package's dependencies come from
   `cargo metadata`.
 - Needs `samlinter.toml` at the workspace root (see Configuration).
-- `ban-enum-peel`, `ban-hand-rolled-match` and `ban-boolean-state-pairs` are required keys: a
-  `samlinter.toml` written before they existed fails on upgrade with a missing-field error
-  naming the key.
+- `ban-enum-peel`, `ban-hand-rolled-match`, `ban-boolean-state-pairs` and `ban-all-variants-array` are
+  required keys: a `samlinter.toml` written before they existed fails on upgrade with a
+  missing-field error naming the key.
 - Always checks the whole workspace with the root's `samlinter.toml`, also when run from a
   member directory or given a member's `Cargo.toml`.
 - `--directory DIR` runs as if the working directory were DIR, for this run only: a relative
@@ -354,6 +354,15 @@ exclude = ["src/generated", "build/bindings.rs"]
 - `ban-boolean-state-pairs`: whether the rule `boolean_state_pairs` runs. When `true`, a
   struct with two or more fields, every one named `is_*` or `has_*` and typed `bool`, is a
   finding at the `struct` keyword.
+- `ban-all-variants-array`: whether the rule `all_variants_array` runs. When `true`, an
+  array every one of whose elements is a `Color::Red`-style path naming a variant of an
+  indexed enum, with no element left over, is a finding at the array: the enum's variant
+  list written a second time by hand, one entry behind when a variant joins the enum.
+  samlinter uses the same enum index as `enum_peel`; a path naming nothing in the index is
+  never guessed into one. Track the enum: derive `strum::EnumIter` and iterate
+  `Enum::iter()`. Keep the deliberate list: if every variant needs its own
+  specification and new variants must not flow in automatically, the hand list stays
+  and the site is exempted with a reason.
 - `exclude`: optional, default empty. Files and directories every rule is silenced for; it is
   for generated code, never for silencing a finding in code people write.
   - Each entry is a path relative to the workspace root, written with `/`, naming a file or

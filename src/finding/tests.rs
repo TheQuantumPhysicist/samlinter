@@ -85,6 +85,10 @@ fn finding_renders_path_position_rule_message(#[case] span: Span, #[case] expect
     "hand_rolled_match",
     Ok(Exemptability::Source(SourceExemptable(Rule::HandRolledMatch)))
 )]
+#[case::all_variants_array(
+    "all_variants_array",
+    Ok(Exemptability::Source(SourceExemptable(Rule::AllVariantsArray)))
+)]
 #[case::not_exemptable("syntax_error", Ok(Exemptability::Never))]
 #[case::unknown("rest_patterns", Err("unknown rule `rest_patterns`"))]
 fn exemptions_name_existing_rules(
@@ -104,6 +108,7 @@ fn exempted_in(rule: Rule) -> &'static str {
 }
 
 #[rstest]
+#[case::all_variants_array(Rule::AllVariantsArray, "rust")]
 #[case::banned_file(Rule::BannedFile, "nowhere")]
 #[case::binary_readme(Rule::BinaryReadme, "nowhere")]
 #[case::boolean_state_pairs(Rule::BooleanStatePairs, "rust")]

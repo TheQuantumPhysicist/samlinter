@@ -24,6 +24,7 @@ use std::str::FromStr;
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum Rule {
+    AllVariantsArray,
     BannedFile,
     BinaryReadme,
     BooleanStatePairs,
@@ -72,7 +73,8 @@ impl Rule {
     /// - Syntax errors and exemption bookkeeping never are, so an exemption cannot hide itself.
     pub const fn exemptability(self) -> Exemptability {
         match self {
-            Self::BooleanStatePairs
+            Self::AllVariantsArray
+            | Self::BooleanStatePairs
             | Self::DirectRng
             | Self::EmDash
             | Self::Emoji

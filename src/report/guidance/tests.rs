@@ -30,6 +30,10 @@ fn every_rule_explains_why_how_and_what_not_to_do() {
     Rule::BinaryReadme,
     "Someone who finds a binary needs to know what it is for and how to run it without reading its source."
 )]
+#[case::all_variants_array(
+    Rule::AllVariantsArray,
+    "An array that lists every variant of an enum by hand is a second list the compiler cannot tie to the enum: adding a variant compiles silently, and the hand list stays one entry behind the enum."
+)]
 #[case::boolean_state_pairs(
     Rule::BooleanStatePairs,
     "Two or more `is_*`/`has_*` bool fields encode one state as independent bits: the type permits every combination, whether or not a legal state uses it, and every reader re-derives which combinations those are."
@@ -233,6 +237,7 @@ fn renders_labeled_bullet_sections() {
     let guidance = Guidance {
         why: &["a"],
         fix: &["b", "c"],
+        fixes_are_alternatives: false,
         bad_fixes: &["Do not d"],
         exemptability: Exemptability::Never,
     };
@@ -240,6 +245,23 @@ fn renders_labeled_bullet_sections() {
         guidance.to_string(),
         format!(
             "  why:\n    - a\n  fix:\n    - b\n    - c\n  bad fixes:\n    - Do not d\n    - {EXCLUDE_IS_FOR_GENERATED_CODE}\n"
+        )
+    );
+}
+
+#[test]
+fn alternatives_fixes_render_the_choose_one_label() {
+    let guidance = Guidance {
+        why: &["a"],
+        fix: &["b", "c"],
+        fixes_are_alternatives: true,
+        bad_fixes: &["Do not d"],
+        exemptability: Exemptability::Never,
+    };
+    assert_eq!(
+        guidance.to_string(),
+        format!(
+            "  why:\n    - a\n  fix (choose one by the case):\n    - b\n    - c\n  bad fixes:\n    - Do not d\n    - {EXCLUDE_IS_FOR_GENERATED_CODE}\n"
         )
     );
 }

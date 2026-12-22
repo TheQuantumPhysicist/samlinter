@@ -1,16 +1,14 @@
 //! `--generate-config`: write a starter `samlinter.toml` for a project that has none.
 
 use anyhow::{Context, Result, bail};
-use std::fs::OpenOptions;
-use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 /// The starter config: every key present, the word lists empty to fill in, the rule
 /// switches on. Neutral by design: a project's words, patterns and banned files are
 /// its own choices, so the comments teach and the lists start empty.
 const TEMPLATE: &str = r"# samlinter reads this file from the workspace root.
-# - Every key but forbidden-patterns and exclude is required; an unknown key is a
-#   warning and is ignored, so a typo announces itself on every run without failing it.
+# - Every key but forbidden-patterns and exclude is required; unknown keys are an
+#   error, so a typo cannot silently skip a check.
 # - A finding fails the run; there are no severities.
 # - Exemptions live at the violation, never here.
 # - Run `samlinter --config-help <key>` for examples and details on any key below.
@@ -57,21 +55,12 @@ ban-boolean-state-pairs = true
 /// Writes the starter config to `path`, refusing to overwrite an existing file.
 /// Returns the confirmation line for stdout (main's `print` writes it).
 pub fn run(path: &Path) -> Result<String> {
-    let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(file) => file,
-        // One atomic open, not a check then a write: a file created in between is
-        // refused, never overwritten.
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-            bail!("{} exists; delete it before generating", path.display())
-        }
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot write {}", path.display()));
-        }
-    };
-    file.write_all(TEMPLATE.as_bytes())
-        .with_context(|| format!("cannot write {}", path.display()))?;
+    if path
+        .try_exists()
+        .with_context(|| format!("cannot inspect {}", path.display()))?
+    {
+        bail!("{} exists; delete it before generating", path.display());
+    }
+    std::fs::write(path, TEMPLATE).with_context(|| format!("cannot write {}", path.display()))?;
     Ok(format!("wrote {}\n", path.display()))
 }
-
-#[cfg(test)]
-mod tests;

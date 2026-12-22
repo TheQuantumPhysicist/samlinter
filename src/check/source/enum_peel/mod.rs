@@ -1,4 +1,4 @@
-use super::outside_test_code;
+use super::{head_and_variant, outside_test_code};
 use crate::finding::{Hit, Rule};
 use crate::workspace::{Enums, TestCode};
 use ra_ap_syntax::{AstNode, SyntaxNode, ast};
@@ -151,7 +151,7 @@ fn match_wildcard(expr: &ast::MatchExpr, enums: &Enums) -> Option<Hit> {
         ArmScan::Wildcard { handled } => handled,
     };
     let (name, _) = handled.iter().find(|(name, variants)| {
-        indexed(enums, name).is_some_and(|count| count > variants.len())
+        indexed(enums, name).is_some_and(|all| all.len() > variants.len())
     })?;
     let token = expr
         .match_token()
@@ -204,22 +204,12 @@ fn pattern_names(pattern: &ast::Pat) -> Vec<(String, String)> {
     }
 }
 
-/// The path's head segment and its last: the enum and the variant a variant pattern names.
-fn head_and_variant(path: Option<ast::Path>) -> Option<(String, String)> {
-    let names: Vec<String> = path?
-        .segments()
-        .filter_map(|segment| segment.name_ref())
-        .map(|name| name.text().to_owned())
-        .collect();
-    let (head, tail) = names.split_first()?;
-    let variant = tail.last()?;
-    Some((head.to_owned(), variant.to_owned()))
-}
-
-/// The variant count of the enum `name` holds in the index, when it counts `MIN_VARIANTS`
-/// or more variants.
-fn indexed(enums: &Enums, name: &str) -> Option<usize> {
-    enums.variants(name).filter(|count| *count >= MIN_VARIANTS)
+/// The indexed variant set of the enum `name` names, when it counts `MIN_VARIANTS` or
+/// more variants.
+fn indexed<'a>(enums: &'a Enums, name: &str) -> Option<&'a BTreeSet<crate::workspace::Variant>> {
+    enums
+        .variants(name)
+        .filter(|variants| variants.len() >= MIN_VARIANTS)
 }
 
 #[cfg(test)]

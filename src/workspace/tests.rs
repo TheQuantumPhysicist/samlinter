@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 const ROOT: &str = "/ws";
 
-const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n";
+const CONFIG: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\n";
 
 /// - Loads a workspace at `/ws` holding `files` plus a root `Cargo.toml` and `samlinter.toml`;
 ///   an entry in `files` replaces either.
@@ -658,15 +658,15 @@ fn nested_cfg_attr_paths_follow_each_existing_directory_once(#[case] path: &str)
 )]
 #[case::absolute_exclude(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"/ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"/ws/p\"]\n  |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 10, column 11\n   |\n10 | exclude = [\"/ws/p\"]\n   |           ^^^^^^^^^\n`exclude` entry `/ws/p` is absolute; write it relative to the workspace root\n"
 )]
 #[case::exclude_above_the_root(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"..\""))],
-    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"..\"]\n  |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 10, column 11\n   |\n10 | exclude = [\"..\"]\n   |           ^^^^^^\n`exclude` entry `..` climbs above the workspace root\n"
 )]
 #[case::exclude_climbing_out_and_back(
     &[("p/src/lib.rs", Content::Text("")), ("samlinter.toml", excluding("\"p/../../ws/p\""))],
-    "invalid samlinter.toml: TOML parse error at line 9, column 11\n  |\n9 | exclude = [\"p/../../ws/p\"]\n  |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
+    "invalid samlinter.toml: TOML parse error at line 10, column 11\n   |\n10 | exclude = [\"p/../../ws/p\"]\n   |           ^^^^^^^^^^^^^^^^\n`exclude` entry `p/../../ws/p` climbs above the workspace root\n"
 )]
 // The disk checks of an entry live in `exclude`; this pins that the load names the config.
 #[case::exclude_naming_nothing(
@@ -1300,7 +1300,7 @@ fn banning(names: &str, exclude: Option<&str>) -> Content {
     let excluded = exclude.map_or_else(String::new, |entry| format!("exclude = [{entry}]\n"));
     Content::Text(
         format!(
-            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n{excluded}"
+            "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = [{names}]\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\n{excluded}"
         )
         .leak(),
     )
@@ -1403,7 +1403,7 @@ fn nextest_slow_timeout_findings(#[case] files: &[(&str, Content)], #[case] expe
 }
 
 /// Every anti-smear switch on, for the rules the enum index feeds.
-const ANTI_SMEAR_ON: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+const ANTI_SMEAR_ON: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nban-all-variants-array = false\nsubscriber-crates = []\n";
 
 /// The enum index feeds `enum_peel` through `check::run`: a file the walk parsed indexes
 /// its enums workspace-wide, and an excluded file's enums stay out of the index, so an
@@ -1503,7 +1503,7 @@ fn boolean_state_pairs_runs_on_the_struct() {
 /// reports stays silent: the switch gates the rule, the file and the index unchanged.
 #[test]
 fn enum_peel_off_skips_the_peel() {
-    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = true\nban-boolean-state-pairs = true\nban-all-variants-array = false\nsubscriber-crates = []\n";
     let files = [
         ("samlinter.toml", Content::Text(config)),
         ("p/Cargo.toml", Content::Text("")),
@@ -1532,7 +1532,7 @@ fn enum_peel_off_skips_the_peel() {
 /// its rule reports at the head stays silent.
 #[test]
 fn hand_rolled_match_off_skips_the_chain() {
-    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = false\nban-boolean-state-pairs = true\nsubscriber-crates = []\n";
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = false\nban-boolean-state-pairs = true\nban-all-variants-array = false\nsubscriber-crates = []\n";
     let files = [
         ("samlinter.toml", Content::Text(config)),
         ("p/Cargo.toml", Content::Text("")),
@@ -1557,7 +1557,7 @@ fn hand_rolled_match_off_skips_the_chain() {
 /// the `struct` keyword stays silent.
 #[test]
 fn boolean_state_pairs_off_skips_the_struct() {
-    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = false\nsubscriber-crates = []\n";
+    let config = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = true\nban-hand-rolled-match = true\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\n";
     let files = [
         ("samlinter.toml", Content::Text(config)),
         ("p/Cargo.toml", Content::Text("")),
@@ -1586,7 +1586,7 @@ fn nextest_slow_timeout_off_skips_the_lookup() {
             (
                 "samlinter.toml",
                 Content::Text(
-                    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n",
+                    "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = false\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\n",
                 ),
             ),
             (

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 /// A minimal valid config, independent of `generate_config`'s private template.
-const VALID: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\n";
+const VALID: &str = "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\n";
 
 /// A scratch path with this test's prefix; the nonce separates concurrent runs.
 fn scratch() -> PathBuf {

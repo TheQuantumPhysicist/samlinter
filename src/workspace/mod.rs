@@ -7,7 +7,7 @@ mod ownership;
 use crate::config::{BannedFile, Config, Settings};
 use anyhow::{Context, Result, anyhow, bail};
 use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, TargetKind};
-pub use enums::Enums;
+pub use enums::{Enums, Variant};
 pub use lookup::Excluded;
 use lookup::{Disk, FileAt, Files, Looked, lexical, look, relative};
 use modules::{Candidate, Declaration, Directory, Parsed, RouteCode};

@@ -91,6 +91,7 @@ fn config() -> Config {
         ban_enum_peel: false,
         ban_hand_rolled_match: false,
         ban_boolean_state_pairs: false,
+        ban_all_variants_array: false,
         subscriber_crates: Vec::new(),
     }
 }

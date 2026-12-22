@@ -85,20 +85,30 @@ pub fn shown_path(path: &ast::Path) -> String {
 }
 
 /// - Every `enum` item among `items`, the inline modules among them recursed, as one
-///   `(name, variant count)` pair per enum, the name unraw'd.
+///   `(name, variants)` pair per enum, the names unraw'd, each variant telling whether
+///   it carries no data.
 /// - An enum whose variant list the parser could not build is not indexed: the file's
 ///   syntax errors are reported, and its code is never linted.
 /// - Shared by the module walk, which folds the workspace enum index from these while it
 ///   parses every file anyway.
 /// - Exhaustive on purpose: a new `ast::Item` variant forces a decision here.
-pub fn enums(items: impl Iterator<Item = ast::Item>) -> Vec<(String, usize)> {
+pub fn enums(items: impl Iterator<Item = ast::Item>) -> Vec<(String, Vec<(String, bool)>)> {
     items
         .flat_map(|item| match item {
             ast::Item::Enum(enumeration) => {
                 match (enumeration.name(), enumeration.variant_list()) {
-                    (Some(name), Some(list)) => {
-                        vec![(unraw(name.text()).to_owned(), list.variants().count())]
-                    }
+                    (Some(name), Some(list)) => vec![(
+                        unraw(name.text()).to_owned(),
+                        list.variants()
+                            .filter_map(|variant| {
+                                let name = variant.name()?;
+                                Some((
+                                    unraw(name.text()).to_owned(),
+                                    variant.field_list().is_none(),
+                                ))
+                            })
+                            .collect(),
+                    )],
                     // No name, or the variant list the parser could not build: the
                     // file's syntax errors are reported and its code is never linted.
                     (Some(_) | None, None) | (None, Some(_)) => Vec::new(),

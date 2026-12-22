@@ -84,6 +84,12 @@ ban-hand-rolled-match = true
 #   legal states belong in one enum's variants.
 ban-boolean-state-pairs = true
 
+# - An array naming every variant of an enum declared in the workspace is a finding:
+#   the hand list drifts when a variant joins the enum; iterate strum's Enum::iter()
+#   if the list must track the enum, or exempt the site if every variant needs
+#   its own specification.
+ban-all-variants-array = true
+
 # - Optional: files and directories every rule is silenced for. For generated code only,
 #   never to silence a finding in code people write.
 # - Paths relative to the workspace root, written with `/`; a directory covers everything

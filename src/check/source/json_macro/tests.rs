@@ -93,6 +93,7 @@ fn exempted_with_an_expect_on_the_function() {
         ban_enum_peel: false,
         ban_hand_rolled_match: false,
         ban_boolean_state_pairs: false,
+        ban_all_variants_array: false,
         subscriber_crates: Vec::new(),
     };
     let file = super::super::super::text_file(

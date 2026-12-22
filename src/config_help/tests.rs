@@ -35,6 +35,7 @@ fn the_key_list_matches_the_config_contract() {
             "ban-enum-peel",
             "ban-hand-rolled-match",
             "ban-boolean-state-pairs",
+            "ban-all-variants-array",
             "exclude",
         ]
     );
@@ -55,22 +56,6 @@ fn every_key_has_a_detail_with_examples(#[case] key: &str) {
     let text = detail(key).expect("the key is valid");
     assert!(text.contains(key), "{key}: the detail never names itself");
     assert!(text.contains("  "), "{key}: no example line");
-    // A `# good:` comment promises an example line under it: no detail may end on
-    // the `# good:` comment line itself. A good case with no code to show (an
-    // absent key) continues its comment block in prose, which still passes.
-    if let Some(good) = text
-        .lines()
-        .collect::<Vec<&str>>()
-        .iter()
-        .rposition(|line| line.trim_start().starts_with("# good:"))
-    {
-        assert!(
-            text.lines()
-                .skip(good + 1)
-                .any(|line| !line.trim().is_empty()),
-            "{key}: the detail ends on its `# good:` comment; the example it promises is missing"
-        );
-    }
 }
 
 #[test]

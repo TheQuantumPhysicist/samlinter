@@ -7,7 +7,20 @@ use rstest::rstest;
 
 /// The enum index for these tests: `Color` with three variants, `Duo` with two.
 fn enums() -> Enums {
-    Enums::of(vec![("Color".to_owned(), 3), ("Duo".to_owned(), 2)])
+    Enums::of(vec![
+        (
+            "Color".to_owned(),
+            vec![
+                ("Red".to_owned(), true),
+                ("Green".to_owned(), true),
+                ("Blue".to_owned(), true),
+            ],
+        ),
+        (
+            "Duo".to_owned(),
+            vec![("One".to_owned(), true), ("Two".to_owned(), true)],
+        ),
+    ])
 }
 
 fn peels(text: &str) -> Vec<String> {
@@ -26,6 +39,7 @@ fn config() -> Config {
         ban_enum_peel: true,
         ban_hand_rolled_match: true,
         ban_boolean_state_pairs: true,
+        ban_all_variants_array: true,
         subscriber_crates: Vec::new(),
     }
 }

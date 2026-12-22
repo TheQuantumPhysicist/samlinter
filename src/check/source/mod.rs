@@ -1,3 +1,4 @@
+mod all_variants_array;
 mod banned;
 mod boolean_state_pairs;
 mod discarded_result;
@@ -57,6 +58,9 @@ pub fn check(
                 .chain(gated(config.ban_boolean_state_pairs, || {
                     boolean_state_pairs::check(root, testness)
                 }))
+                .chain(gated(config.ban_all_variants_array, || {
+                    all_variants_array::check(root, enums, testness)
+                }))
                 .collect();
             exemption::apply(root, hits)
         }
@@ -88,6 +92,19 @@ fn gated(gate: bool, rule: impl FnOnce() -> Vec<Hit>) -> Vec<Hit> {
 /// - Positions computed on it match rustc's lines and columns.
 fn rustc_input(text: &str) -> String {
     text.strip_prefix(BOM).unwrap_or(text).replace("\r\n", "\n")
+}
+
+/// - The path's head segment and its last: the enum and the variant a variant path
+///   names, in patterns and in expressions alike.
+fn head_and_variant(path: Option<ast::Path>) -> Option<(String, String)> {
+    let names: Vec<String> = path?
+        .segments()
+        .filter_map(|segment| segment.name_ref())
+        .map(|name| name.text().to_owned())
+        .collect();
+    let (head, tail) = names.split_first()?;
+    let variant = tail.last()?;
+    Some((head.to_owned(), variant.to_owned()))
 }
 
 /// A file with any syntax error is reported, never linted half-parsed.

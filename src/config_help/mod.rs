@@ -155,6 +155,30 @@ is representable and none is checked.
 ",
     ),
     (
+        "ban-all-variants-array",
+        "whether the rule all_variants_array runs",
+        r#"ban-all-variants-array: whether the rule
+all_variants_array runs. When true, an array every one of whose elements is a
+Color::Red-style path naming a variant of an indexed enum, with no element
+left over, is a finding at the array: the enum's variant list written a
+second time by hand, one entry behind when a variant is added.
+
+  # bad: the hand list drifts when a variant joins the enum
+  const ALL: &[Color] = &[Color::Red, Color::Green, Color::Blue];
+
+  # good, track the enum: strum yields every variant, present and future
+  #[derive(strum::EnumIter)]
+  enum Color { Red, Green, Blue }
+
+  let all: Vec<Color> = Color::iter().collect();
+
+  # good, keep the deliberate list: every variant needs its own specification,
+  # so the site is exempted with a reason
+  #[cfg_attr(samlinter, expect(all_variants_array, reason = "palette, not iteration"))]
+  const ALL: &[Color] = &[Color::Red, Color::Green, Color::Blue];
+"#,
+    ),
+    (
         "exclude",
         "paths every rule is silenced for, for generated code (optional key)",
         r#"exclude (optional, default empty): files and directories every
@@ -199,6 +223,7 @@ pub fn overview() -> String {
          ban-enum-peel = true\n\
          ban-hand-rolled-match = true\n\
          ban-boolean-state-pairs = true\n\
+         ban-all-variants-array = true\n\
          exclude = [\"src/generated\", \"build/bindings.rs\"]\n",
     );
     text

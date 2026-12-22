@@ -43,6 +43,9 @@ pub struct Config {
     /// Whether the `boolean_state_pairs` rule runs: a struct whose fields are all
     /// `is_`/`has_` bools, two or more of them, is a finding.
     pub ban_boolean_state_pairs: bool,
+    /// Whether the `all_variants_array` rule runs: an array naming every variant of an
+    /// indexed enum is a finding.
+    pub ban_all_variants_array: bool,
     /// - Crates that install a log subscriber.
     /// - A package without a binary target that lists one as a regular dependency gets its
     ///   library code checked: each install call there (`.init()`, `set_global_default(..)`,
@@ -60,7 +63,7 @@ pub struct Settings {
 }
 
 /// `samlinter.toml` as written: workspace facts samlinter cannot derive; every key but
-/// `exclude` and `forbidden-patterns` is required. The four `ban-*` bools are the rule
+/// `exclude` and `forbidden-patterns` is required. The five `ban-*` bools are the rule
 /// switches the file sets, `false` disabling one: the format contract, not state to model.
 #[expect(clippy::struct_excessive_bools, reason = "see above")]
 #[derive(Deserialize, Serialize)]
@@ -75,6 +78,7 @@ struct File {
     ban_enum_peel: bool,
     ban_hand_rolled_match: bool,
     ban_boolean_state_pairs: bool,
+    ban_all_variants_array: bool,
     subscriber_crates: Vec<Word>,
     #[serde(default)]
     exclude: Vec<ExcludeEntry>,
@@ -91,6 +95,7 @@ const KEYS: &[&str] = &[
     "ban-enum-peel",
     "ban-hand-rolled-match",
     "ban-boolean-state-pairs",
+    "ban-all-variants-array",
     "subscriber-crates",
     "exclude",
 ];
@@ -119,6 +124,7 @@ impl Settings {
             ban_enum_peel,
             ban_hand_rolled_match,
             ban_boolean_state_pairs,
+            ban_all_variants_array,
             subscriber_crates,
             exclude,
         } = toml_edit::de::from_document(document)?;
@@ -144,6 +150,7 @@ impl Settings {
                     ban_enum_peel,
                     ban_hand_rolled_match,
                     ban_boolean_state_pairs,
+                    ban_all_variants_array,
                     subscriber_crates,
                 },
                 exclude,

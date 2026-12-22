@@ -71,5 +71,8 @@ fn module_items_filter_the_rest() {
 #[test]
 fn an_unparseable_variant_list_is_not_indexed() {
     let (file, _) = parse("enum X;\n", Edition::Edition2024);
-    assert_eq!(enums(file.items()), Vec::<(String, usize)>::new());
+    assert_eq!(
+        enums(file.items()),
+        Vec::<(String, Vec<(String, bool)>)>::new()
+    );
 }

@@ -44,19 +44,42 @@ fn resolve_in(
 #[rstest]
 #[case::plain_names(
     "enum Color { Red, Green, Blue }\nmod inner {\n    enum Duo { One, Two }\n}\nfn f() {\n    enum Hidden { X, Y, Z }\n}\n",
-    vec![("Color".to_owned(), 3), ("Duo".to_owned(), 2)]
+    vec![
+        (
+            "Color".to_owned(),
+            vec![
+                ("Red".to_owned(), true),
+                ("Green".to_owned(), true),
+                ("Blue".to_owned(), true),
+            ],
+        ),
+        (
+            "Duo".to_owned(),
+            vec![("One".to_owned(), true), ("Two".to_owned(), true)],
+        ),
+    ]
 )]
 #[case::raw_identifier_name(
     "enum r#match { Red, Green }\n",
-    vec![("match".to_owned(), 2)]
+    vec![(
+        "match".to_owned(),
+        vec![("Red".to_owned(), true), ("Green".to_owned(), true)],
+    )]
 )]
 #[case::an_out_of_line_module_indexes_nothing(
     "mod m;\nenum Color { Red, Green, Blue }\n",
-    vec![("Color".to_owned(), 3)]
+    vec![(
+        "Color".to_owned(),
+        vec![
+            ("Red".to_owned(), true),
+            ("Green".to_owned(), true),
+            ("Blue".to_owned(), true),
+        ],
+    )]
 )]
 fn parsed_indexes_the_enums_a_file_declares(
     #[case] text: &str,
-    #[case] expected: Vec<(String, usize)>,
+    #[case] expected: Vec<(String, Vec<(String, bool)>)>,
 ) {
     assert_eq!(parsed(text, Edition::Edition2024).enums, expected);
 }

@@ -291,8 +291,9 @@ pub struct Parsed {
     /// The out-of-line `mod` declarations; an error when a `path` attribute value is not a
     /// valid string literal.
     pub declarations: Result<Vec<Declaration>, BadPath>,
-    /// Every enum the file declares, as `(name, variant count)` pairs, for the enum index.
-    pub enums: Vec<(String, usize)>,
+    /// Every enum the file declares, as `(name, variants)` pairs, for the enum index;
+    /// each variant is its unraw'd name and whether it carries no data.
+    pub enums: Vec<(String, Vec<(String, bool)>)>,
 }
 
 /// - `text` parsed once: the `mod` declarations the walk follows, and every enum the

@@ -24,6 +24,7 @@ fn findings_in(
         ban_enum_peel: false,
         ban_hand_rolled_match: false,
         ban_boolean_state_pairs: false,
+        ban_all_variants_array: false,
         subscriber_crates: Vec::new(),
     };
     check(
@@ -56,7 +57,7 @@ fn findings(text: &str) -> Vec<String> {
 #[test]
 fn a_pattern_flags_its_match_in_a_comment() {
     let config = Settings::parse(
-        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
+        "forbidden-words = []\nforbidden-words-insensitive = []\nbanned-files = []\nban-nextest-slow-timeout = true\nban-enum-peel = false\nban-hand-rolled-match = false\nban-boolean-state-pairs = false\nban-all-variants-array = false\nsubscriber-crates = []\nforbidden-patterns = [\"CORE-\\\\d+\"]\n",
     )
     .unwrap().0
     .config;
@@ -523,6 +524,7 @@ fn module_shape_shows_the_display_path_not_the_real_one() {
         ban_enum_peel: false,
         ban_hand_rolled_match: false,
         ban_boolean_state_pairs: false,
+        ban_all_variants_array: false,
         subscriber_crates: Vec::new(),
     };
     assert_eq!(
